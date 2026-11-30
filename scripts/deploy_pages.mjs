@@ -69,7 +69,8 @@ const manual = 'Actívala en GitHub: Settings → Pages → Build and deployment
 const pages = await api('GET', '/pages')
 if (pages.status === 404) {
   const c = await api('POST', '/pages', { source: { branch: 'gh-pages', path: '/' } })
-  console.log(c.status === 201 ? 'GitHub Pages activado (rama gh-pages)' : `No se ha podido activar GitHub Pages (${c.status}). ${manual}`)
+  // 409: GitHub ya lo ha activado solo al recibir la rama gh-pages
+  console.log(c.status === 201 || c.status === 409 ? 'GitHub Pages activado (rama gh-pages)' : `No se ha podido activar GitHub Pages (${c.status}). ${manual}`)
 } else if (pages.status === 200 && pages.j?.build_type !== 'workflow' && pages.j?.source?.branch !== 'gh-pages') {
   const u = await api('PUT', '/pages', { source: { branch: 'gh-pages', path: '/' } })
   console.log(u.status === 204 ? 'GitHub Pages ahora publica la rama gh-pages' : `GitHub Pages publica otra rama (${pages.j?.source?.branch}). ${manual}`)
