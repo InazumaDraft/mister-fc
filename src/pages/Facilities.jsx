@@ -1,0 +1,110 @@
+// Instalaciones: Entrenamiento y Cantera (1–10 estrellas cada una, se mejoran por separado con dinero) y la cantera del
+// club con los canteranos que se pueden subir al primer equipo.
+import { useMemo, useState } from 'react'
+import { useGame } from '../store'
+import { PageTitle, Card, Button, PosBadge, Flag, RatingBadge, Empty, cx } from '../components/ui'
+import { FAC_MAX, FAC_LABEL, RELEGATION_LOSS, upgradeCost, academyIntake } from '../game/facilities'
+import { upgradeUserFacility, promoteProspect, ensureAcademy, squadOf, ACADEMY_MAX_SQUAD } from '../game/career'
+import { money } from '../game/utils'
+
+const STAR = 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z'
+export function Stars({ n, max = FAC_MAX, size = 'w-4 h-4', className }) {
+  return (
+    <span className={cx('inline-flex items-center gap-0.5', className)} aria-label={`${n} de ${max} estrellas`} role="img">
+      {Array.from({ length: max }, (_, i) => (
+        <svg key={i} viewBox="0 0 24 24" className={cx(size, i < n ? 'text-accent-gold' : 'text-surface-600')} fill="currentColor" aria-hidden="true"><path d={STAR} /></svg>
+      ))}
+    </span>
+  )
+}
+
+const ICON = {
+  train: <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" /></svg>,
+  youth: <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7.5" r="3.2" /><path d="M5.5 20c.9-3.6 3.5-5.6 6.5-5.6s5.6 2 6.5 5.6" /><path d="M17.5 4.5l1.2-1.2M19.5 7.5h1.6" /></svg>,
+}
+const EFFECT = {
+  train: (n) => `Los jugadores progresan al ${Math.round((0.7 + 0.06 * n) * 100)} % del ritmo normal${n >= 8 ? ' y los veteranos pierden nivel más despacio' : ''}.`,
+  youth: (n) => `${academyIntake(n)} canteranos nuevos cada temporada, con más calidad y potencial cuantas más estrellas.`,
+}
+
+function FacilityCard({ k, stars, budget, onUpgrade }) {
+  const cost = upgradeCost(stars)
+  const maxed = stars >= FAC_MAX
+  const afford = budget >= cost
+  return (
+    <div data-testid={`fac-${k}`} className="rounded-3xl border border-border-default bg-surface-800 p-4 flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <span className="w-11 h-11 rounded-2xl bg-accent/12 text-accent inline-flex items-center justify-center shrink-0">{ICON[k]}</span>
+        <div className="min-w-0 flex-1">
+          <div className="font-heading text-lg font-bold text-text-primary leading-tight">{FAC_LABEL[k]}</div>
+          <div className="text-xs text-text-muted"><b className="text-text-primary tabular-nums" data-testid={`fac-${k}-n`}>{stars}</b> de {FAC_MAX} estrellas</div>
+        </div>
+      </div>
+      <Stars n={stars} size="w-[22px] h-[22px]" className="justify-between" />
+      <p className="text-[12.5px] text-text-secondary leading-snug">{EFFECT[k](stars)}</p>
+      {maxed ? (
+        <div className="rounded-2xl bg-accent-gold/10 text-accent-gold text-sm font-semibold text-center py-2.5">¡Al máximo!</div>
+      ) : (
+        <Button disabled={!afford} onClick={onUpgrade} data-testid={`mejorar-${k}`}>Mejorar a {stars + 1} estrellas · {money(cost)}</Button>
+      )}
+      {!maxed && !afford && <div className="text-[11px] text-accent-red -mt-1 text-center">No te llega el presupuesto ({money(budget)}).</div>}
+    </div>
+  )
+}
+
+export default function Facilities() {
+  const { state, actSync, toast, openPlayer } = useGame()
+  const c = state.clubs[state.clubId]
+  // partidas antiguas o recién llegado a un club: la cantera se crea al entrar
+  useMemo(() => { if (!state.academy || state.academy.club !== c.id || state.academy.season !== state.seasonYear) actSync((s) => ensureAcademy(s)) }, [c.id, state.seasonYear]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fac = c.fac || { train: 1, youth: 1 }
+  const [confirm, setConfirm] = useState(null)
+  const list = (state.academy?.club === c.id ? state.academy.list : []).slice().sort((a, b) => b.pot[1] - a.pot[1] || b.ovr - a.ovr)
+  const squadN = squadOf(state, c.id).length
+  const upgrade = (k) => {
+    const r = actSync((s) => upgradeUserFacility(s, k))
+    setConfirm(null)
+    toast(r.ok ? `${FAC_LABEL[k]} mejorado: ahora tiene ${r.stars} estrellas.` : r.text, r.ok ? 'success' : 'warn')
+  }
+  const promote = (p) => {
+    const r = actSync((s) => promoteProspect(s, p.id))
+    toast(r.ok ? `${p.name} sube al primer equipo.` : r.text, r.ok ? 'success' : 'warn')
+  }
+  return (
+    <div className="max-w-5xl mx-auto px-4 pb-8">
+      <PageTitle sub={`${c.name} · presupuesto de fichajes ${money(c.transferBudget)}`}>Instalaciones</PageTitle>
+      <div className="grid sm:grid-cols-2 gap-4">
+        {['train', 'youth'].map((k) => <FacilityCard key={k} k={k} stars={fac[k]} budget={c.transferBudget} onUpgrade={() => setConfirm(k)} />)}
+      </div>
+      {confirm && (
+        <div data-testid="confirmar-mejora" className="mt-4 rounded-3xl border border-accent/40 bg-accent/[0.06] p-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-text-body flex-1 min-w-[220px]">¿Mejorar <b className="text-text-primary">{FAC_LABEL[confirm].toLowerCase()}</b> a {fac[confirm] + 1} estrellas por <b className="text-text-primary">{money(upgradeCost(fac[confirm]))}</b>? Se paga del presupuesto de fichajes.</p>
+          <Button variant="secondary" size="sm" onClick={() => setConfirm(null)}>Cancelar</Button>
+          <Button size="sm" onClick={() => upgrade(confirm)} data-testid="confirmar-mejora-si">Mejorar</Button>
+        </div>
+      )}
+      <p className="mt-3 text-[11.5px] text-text-muted">Cada club empieza con las estrellas que le corresponden por su categoría y su nivel, y los rivales también invierten cuando les sobra dinero y no necesitan fichar. Si desciendes, cada instalación pierde {RELEGATION_LOSS} estrellas.</p>
+
+      <Card className="mt-6" flush title={<span className="flex items-center gap-2">Cantera <span className="text-xs font-normal text-text-muted">· {list.length} canteranos</span></span>}
+        action={<span className="text-[11px] text-text-muted">Plantilla: {squadN}/{ACADEMY_MAX_SQUAD}</span>}>
+        {list.length === 0 ? <Empty>No hay canteranos ahora mismo. Cada temporada llegan {academyIntake(fac.youth)} nuevos (más cuantas más estrellas tenga la cantera).</Empty> : (
+          <ul className="divide-y divide-border-default" data-testid="cantera">
+            {list.map((p) => (
+              <li key={p.id} className="px-4 py-2.5 flex items-center gap-3">
+                <PosBadge pos={p.pos} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0"><Flag code={p.flag} /><span className="text-sm font-semibold text-text-primary truncate">{p.name}</span></div>
+                  <div className="text-[11px] text-text-muted">{p.age} años · potencial <b className="text-text-secondary">{p.pot[0] === p.pot[1] ? p.pot[1] : `${p.pot[0]}-${p.pot[1]}`}</b></div>
+                </div>
+                <RatingBadge value={p.ovr} size="sm" />
+                <Button size="sm" variant="outline" disabled={squadN >= ACADEMY_MAX_SQUAD} onClick={() => promote(p)} data-testid="subir">Subir</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="px-4 py-2.5 border-t border-border-default text-[11px] text-text-muted">Los canteranos crecen cada temporada (más con mejor entrenamiento). A los 19 años, si no han subido, dejan el club. Si te quedas con menos de 16 jugadores, suben solos los mejores.</div>
+      </Card>
+      {void openPlayer}
+    </div>
+  )
+}

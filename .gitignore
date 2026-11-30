@@ -1,0 +1,13 @@
+# dependencias y compilaciones (se regeneran con npm ci / npm run build:web)
+node_modules/
+build/
+dist/
+*.log
+.DS_Store
+.cache/
+
+# datos intermedios de los scripts de extracción (no hacen falta para compilar el juego; el resultado está en src/data)
+scripts/*.json
+scripts/trophy_src/
+scripts/__pycache__/
+*.pyc

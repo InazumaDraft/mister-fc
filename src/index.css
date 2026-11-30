@@ -1,0 +1,306 @@
+@import "tailwindcss" source(none);
+/* Clases de Tailwind: solo el código de la app y el index.html de desarrollo (no los datos, ni los scripts, ni la
+   compilación autocontenida de ~30 MB, que además recargaban la vista previa cada vez que cambiaban) */
+@source "./";
+@source not "./data";
+@source "../index.html";
+
+@custom-variant light (&:where(.light, .light *));
+
+/* ───────────── Identidad visual «Pizarra»: verde pizarra + acento lima ───────────── */
+:root {
+  --surface-600: #273a31;
+  --surface-700: #1b2a23;
+  --surface-800: #131e19;
+  --surface-900: #0b1310;
+  --text-primary: #f1f7f2;
+  --text-body: #c9d6ce;
+  --text-secondary: #a2b5aa;
+  --text-muted: #788b80;
+  --text-faint: #53655b;
+  --border-default: rgba(214, 255, 228, 0.065);
+  --border-strong: rgba(214, 255, 228, 0.12);
+  --bar-bg: rgba(214, 255, 228, 0.08);
+  --overlay: rgba(3, 8, 6, 0.74);
+  --accent: #c8f23a;
+  --accent-strong: #b6e022;
+  --on-accent: #0f1d06;
+  --glow: rgba(200, 242, 58, 0.16);
+  --frame-out: #040806;
+  color-scheme: dark;
+}
+.light {
+  --surface-600: #dce5dc;
+  --surface-700: #edf2eb;
+  --surface-800: #ffffff;
+  --surface-900: #f3f6ef;
+  --text-primary: #0f1c15;
+  --text-body: #2c3c33;
+  --text-secondary: #4a5d52;
+  --text-muted: #6b7d72;
+  --text-faint: #9aab9f;
+  --border-default: rgba(16, 42, 26, 0.075);
+  --border-strong: rgba(16, 42, 26, 0.14);
+  --bar-bg: rgba(16, 42, 26, 0.08);
+  --overlay: rgba(15, 28, 21, 0.42);
+  --accent: #2f7a1f;
+  --accent-strong: #286a1a;
+  --on-accent: #ffffff;
+  --glow: rgba(47, 122, 31, 0.12);
+  --frame-out: #d5ddd2;
+  color-scheme: light;
+}
+
+@theme {
+  --font-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-osm: "Barlow Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
+
+  --color-surface-600: var(--surface-600);
+  --color-surface-700: var(--surface-700);
+  --color-surface-800: var(--surface-800);
+  --color-surface-900: var(--surface-900);
+  --color-text-primary: var(--text-primary);
+  --color-text-body: var(--text-body);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-faint: var(--text-faint);
+  --color-border-default: var(--border-default);
+  --color-border-strong: var(--border-strong);
+  --color-overlay: var(--overlay);
+
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-accent-green: #2fcf74;
+  --color-accent-gold: #f5b83d;
+  --color-accent-red: #f2554a;
+  --color-accent-orange: #fb8c3c;
+  --color-accent-sky: #4fb3ff;
+  --color-accent-violet: #a78bfa;
+  --color-accent-teal: #2dd4bf;
+
+  --color-pitch-dark: #134a34;
+  --color-pitch-base: #165a3d;
+  --color-pitch-light: #196444;
+  --color-pitch-line: rgba(255, 255, 255, 0.24);
+
+  --animate-goal-pop: goal-pop 0.6s ease-out;
+  --animate-slide-up: slide-up 0.25s ease-out;
+  --animate-fade-in: fade-in 0.2s ease-out;
+
+  /* Todo en vertical: el diseño del móvil se usa en cualquier pantalla (las variantes sm/md/lg/xl no llegan a aplicarse) */
+  --breakpoint-sm: 1000rem;
+  --breakpoint-md: 1001rem;
+  --breakpoint-lg: 1002rem;
+  --breakpoint-xl: 1003rem;
+  --breakpoint-2xl: 1004rem;
+}
+
+@keyframes goal-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+@keyframes slide-up {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; font-size: 14px; }
+  body {
+    min-height: 100vh;
+    font-feature-settings: "ss01", "cv11";
+    background-image: radial-gradient(1100px 520px at 85% -10%, var(--glow), transparent 60%);
+    background-attachment: fixed;
+  }
+  h1, h2, h3, h4 { letter-spacing: -0.015em; }
+  /* En pantallas anchas el juego se ve igual que en el móvil, en vertical: una columna centrada con su propio
+     scroll. El transform hace que todo lo «fixed» (menú inferior, ventanas, partido en directo) quede dentro. */
+  @media (min-width: 520px) {
+    html, body { height: 100%; overflow: hidden; }
+    body { background-color: var(--frame-out); background-image: none; }
+    #root {
+      position: relative; width: 100%; max-width: 440px; height: 100vh; height: 100dvh; margin: 0 auto;
+      overflow: hidden; transform: translateZ(0);
+      background-color: var(--surface-900);
+      background-image: radial-gradient(520px 360px at 90% -8%, var(--glow), transparent 62%);
+      box-shadow: 0 0 0 1px var(--border-strong), 0 0 90px -10px rgba(0, 0, 0, 0.7);
+    }
+    #app-scroll { height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-600) transparent; }
+  }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input[type="range"] { accent-color: var(--accent); }
+  ::selection { background: var(--accent); color: var(--on-accent); }
+}
+
+/* ───────────── Notas (media) ───────────── */
+.rt {
+  background: color-mix(in oklab, var(--rt) 17%, transparent);
+  color: var(--rt-text, var(--rt));
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--rt) 55%, transparent);
+}
+.rt-elite { --rt: #4ade80; }
+.rt-good { --rt: #b5e83a; }
+.rt-avg { --rt: #f7c04a; }
+.rt-below { --rt: #fb923c; }
+.rt-poor { --rt: #f87171; }
+/* Escudos que casi no se verían sobre el fondo del tema (lista en data/world/crest_tone.json): halo fino del color
+   contrario, solo en ese tema. Se suma a los filtros de Tailwind del propio escudo (sombra, escala de grises…) */
+:root:not(.light) .crest-dk {
+  filter: drop-shadow(0 0 0.6px rgb(255 255 255 / 0.95)) drop-shadow(0 0 1.6px rgb(255 255 255 / 0.4)) var(--tw-grayscale, ) var(--tw-drop-shadow, );
+}
+.light .crest-lt {
+  filter: drop-shadow(0 0 0.6px rgb(15 28 21 / 0.9)) drop-shadow(0 0 1.6px rgb(15 28 21 / 0.35)) var(--tw-grayscale, ) var(--tw-drop-shadow, );
+}
+
+.light .rt-elite { --rt-text: #15803d; }
+.light .rt-good { --rt-text: #4d7c0f; }
+.light .rt-avg { --rt-text: #a16207; }
+.light .rt-below { --rt-text: #c2410c; }
+.light .rt-poor { --rt-text: #b91c1c; }
+
+/* ───────────── Posiciones ───────────── */
+.pos-gk { background: color-mix(in oklab, #f5b83d 18%, transparent); color: #f8c75e; }
+.pos-df { background: color-mix(in oklab, #4fb3ff 18%, transparent); color: #82c8ff; }
+.pos-mf { background: color-mix(in oklab, #2fcf74 18%, transparent); color: #6be29e; }
+.pos-fw { background: color-mix(in oklab, #f2554a 20%, transparent); color: #ff8d83; }
+.light .pos-gk { color: #9a5b00; }
+.light .pos-df { color: #0b62b0; }
+.light .pos-mf { color: #11793f; }
+.light .pos-fw { color: #bf3227; }
+
+.player-row { transition: background-color 0.15s ease; }
+.player-row:hover { background: color-mix(in oklab, var(--accent) 6%, transparent); }
+
+.bar-track { height: 5px; background: var(--bar-bg); border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+
+/* ───────────── Campo (césped segado a cuadros) ───────────── */
+.pitch {
+  position: relative; overflow: hidden; border-radius: 22px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px rgba(0, 0, 0, 0.25);
+  background:
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.28) 100%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 12.5%, transparent 12.5% 25%),
+    repeating-linear-gradient(180deg, var(--color-pitch-base) 0 10%, var(--color-pitch-light) 10% 20%);
+}
+.pitch .ln { position: absolute; pointer-events: none; border-color: var(--color-pitch-line); }
+.pitch .mid { left: 4%; right: 4%; top: 50%; height: 0; border-top: 1.5px solid var(--color-pitch-line); }
+.pitch .circle { left: 50%; top: 50%; width: 24%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 1.5px solid var(--color-pitch-line); border-radius: 50%; }
+.pitch .spot { left: 50%; top: 50%; width: 6px; height: 6px; transform: translate(-50%, -50%); background: var(--color-pitch-line); border-radius: 50%; }
+.pitch .box-t { top: 3%; left: 50%; width: 54%; height: 14%; transform: translateX(-50%); border: 1.5px solid var(--color-pitch-line); border-top: 0; }
+.pitch .box-b { bottom: 3%; left: 50%; width: 54%; height: 14%; transform: translateX(-50%); border: 1.5px solid var(--color-pitch-line); border-bottom: 0; }
+.pitch .six-t { top: 3%; left: 50%; width: 24%; height: 5%; transform: translateX(-50%); border: 1.5px solid var(--color-pitch-line); border-top: 0; }
+.pitch .six-b { bottom: 3%; left: 50%; width: 24%; height: 5%; transform: translateX(-50%); border: 1.5px solid var(--color-pitch-line); border-bottom: 0; }
+.pitch .arc-t { top: 17%; left: 50%; width: 18%; aspect-ratio: 2/1; transform: translateX(-50%); border: 1.5px solid var(--color-pitch-line); border-top: 0; border-radius: 0 0 999px 999px; }
+.pitch .arc-b { bottom: 17%; left: 50%; width: 18%; aspect-ratio: 2/1; transform: translateX(-50%); border: 1.5px solid var(--color-pitch-line); border-bottom: 0; border-radius: 999px 999px 0 0; }
+.pitch .frame { inset: 3% 4%; border: 1.5px solid var(--color-pitch-line); border-radius: 4px; }
+
+.marker { position: absolute; transform: translate(-50%, -50%); transition: left 0.35s ease, top 0.35s ease, transform 0.15s ease; z-index: 10; }
+.marker:hover { transform: translate(-50%, -50%) scale(1.07); z-index: 20; }
+.marker.is-selected { transform: translate(-50%, -50%) scale(1.1); z-index: 30; }
+/* etiquetas del campo (capa superior: nunca quedan tapadas por otra camiseta):
+   posición centrada en la esquina superior izquierda de la camiseta (la media va en la derecha) y nombre debajo */
+.marker-pos, .marker-tag { position: absolute; z-index: 40; cursor: pointer; line-height: 0; }
+.marker-pos { transform: translate(calc(-50% - var(--dot, 46px) / 2), calc(-1 * var(--dot, 46px) / 2 - 6px)); }
+.marker-tag { transform: translate(-50%, calc(var(--dot, 46px) / 2 + 2px)); }
+.marker-role {
+  height: 17px; min-width: 25px; padding: 0 4px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-heading); font-size: 9.5px; font-weight: 800; line-height: 1; letter-spacing: 0.02em;
+  box-shadow: 0 0 0 1.5px rgba(4, 12, 8, 0.75), 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.marker-label {
+  display: inline-block; max-width: 92px; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-sans); font-weight: 700; font-size: 10.5px; line-height: 18px;
+  color: #fff; background: rgba(4, 12, 8, 0.82); padding: 0 7px; border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.marker-label.is-selected { box-shadow: 0 0 0 1.5px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.35); }
+
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface-600); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+
+.tip-card { background: color-mix(in oklab, var(--accent) 7%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 22%, transparent); }
+.glass { backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
+.num { font-family: var(--font-heading); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* ───────────── Partido en directo (estilo OSM): estadio, marcador, línea de tiempo y jugadas ───────────── */
+/* Partido en directo: misma paleta que el menú (verde pizarra y lima; en modo claro, la del modo claro) */
+.osm-stage { background: var(--surface-900); color: var(--text-primary); }
+.osm-bg { position: absolute; inset: 0; background-size: cover; background-position: center 42%; transform: scale(1.04); filter: grayscale(1) contrast(1.05); }
+.osm-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(700px 360px at 88% -6%, var(--glow), transparent 62%),
+    radial-gradient(120% 85% at 50% 40%, color-mix(in oklab, var(--surface-900) 30%, transparent) 0%, color-mix(in oklab, var(--surface-900) 66%, transparent) 62%, color-mix(in oklab, var(--surface-900) 96%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in oklab, var(--surface-900) 74%, transparent) 0%, color-mix(in oklab, var(--surface-900) 44%, transparent) 34%, color-mix(in oklab, var(--surface-900) 50%, transparent) 70%, color-mix(in oklab, var(--surface-900) 90%, transparent) 100%);
+}
+.osm-panel {
+  background: color-mix(in oklab, var(--surface-800) 95%, transparent);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.osm-pill {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--surface-800) 94%, transparent), color-mix(in oklab, var(--surface-700) 94%, transparent));
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 12px 26px -16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.osm-pill-r { background: linear-gradient(270deg, color-mix(in oklab, var(--surface-800) 94%, transparent), color-mix(in oklab, var(--surface-700) 94%, transparent)); }
+.osm-pill-goal { border-color: color-mix(in oklab, var(--accent) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent), 0 14px 30px -14px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.osm-ava { background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 85%, white), color-mix(in oklab, var(--accent) 55%, black)); }
+.osm-ava-in { background: linear-gradient(180deg, var(--surface-600), var(--surface-800)); }
+.osm-node { background: var(--surface-800); box-shadow: 0 0 0 2px var(--accent), 0 0 12px var(--glow); }
+.osm-line { background: linear-gradient(180deg, var(--accent) 0%, color-mix(in oklab, var(--accent) 65%, transparent) 60%, transparent 100%); box-shadow: 0 0 10px var(--glow); }
+.osm-watch { color: var(--on-accent); background: radial-gradient(circle at 35% 28%, color-mix(in oklab, var(--accent) 55%, white), var(--accent) 58%, color-mix(in oklab, var(--accent) 62%, black)); box-shadow: 0 0 0 2.5px var(--surface-800), 0 0 0 4px color-mix(in oklab, var(--accent) 55%, transparent), 0 0 16px var(--glow); }
+.osm-watch.is-live { animation: osm-watch-pulse 1.6s ease-in-out infinite; }
+@keyframes osm-watch-pulse { 0%, 100% { box-shadow: 0 0 0 2.5px var(--surface-800), 0 0 0 4px color-mix(in oklab, var(--accent) 45%, transparent), 0 0 10px var(--glow); } 50% { box-shadow: 0 0 0 2.5px var(--surface-800), 0 0 0 4px color-mix(in oklab, var(--accent) 80%, transparent), 0 0 26px color-mix(in oklab, var(--accent) 55%, transparent); } }
+.osm-gol {
+  font-family: var(--font-osm); font-style: italic; font-weight: 900; line-height: 0.9; letter-spacing: -0.01em;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 28%, white) 0%, var(--accent) 48%, color-mix(in oklab, var(--accent) 58%, black) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 color-mix(in oklab, var(--accent) 30%, black)) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5));
+  padding-right: 0.08em;
+}
+.osm-btn { color: var(--on-accent); background: var(--accent); box-shadow: 0 6px 16px -8px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.osm-btn:hover { background: var(--accent-strong); }
+.osm-row { animation: osm-row-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.osm-in-l { animation: osm-pill-l 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.osm-in-r { animation: osm-pill-r 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes osm-row-in { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes osm-pill-l { from { opacity: 0; transform: translateX(34px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes osm-pill-r { from { opacity: 0; transform: translateX(-34px) scale(0.92); } to { opacity: 1; transform: none; } }
+.osm-float { animation-name: osm-float; animation-timing-function: ease-out; animation-fill-mode: both; white-space: nowrap; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+@keyframes osm-float {
+  0% { opacity: 0; transform: translate(-50%, 24px) scale(0.5) rotate(var(--r, 0deg)); }
+  18% { opacity: var(--o, 1); }
+  70% { opacity: var(--o, 1); }
+  100% { opacity: 0; transform: translate(-50%, -80px) scale(1.1) rotate(var(--r, 0deg)); }
+}
+.osm-pop { animation: osm-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+@keyframes osm-pop { 0% { opacity: 0; transform: scale(0.35); } 60% { opacity: 1; transform: scale(1.1); } 100% { opacity: 1; transform: scale(1); } }
+.osm-stamp { animation: osm-stamp 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes osm-stamp { 0% { opacity: 0; transform: scale(1.9) rotate(-14deg); } 65% { opacity: 1; transform: scale(0.9) rotate(0deg); } 100% { opacity: 1; transform: scale(1) rotate(0deg); } }
+.osm-net-r { animation: osm-net-r 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.osm-net-l { animation: osm-net-l 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes osm-net-r { from { opacity: 0; translate: 70px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes osm-net-l { from { opacity: 0; translate: -70px 0; } to { opacity: 1; translate: 0 0; } }
+.osm-bulge { animation: osm-bulge 0.5s ease-out; }
+@keyframes osm-bulge { 0% { scale: 1 1; } 30% { scale: 1.09 1.05; } 100% { scale: 1 1; } }
+.osm-shake { animation: osm-shake 0.32s linear; }
+@keyframes osm-shake { 0%, 100% { translate: 0 0; } 20% { translate: -5px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
+.osm-bubble-in { animation: osm-bubble-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes osm-bubble-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
+.var-scan { background: repeating-linear-gradient(0deg, color-mix(in oklab, var(--accent) 13%, transparent) 0 2px, transparent 2px 5px); animation: var-scan 1.4s linear infinite; }
+@keyframes var-scan { from { background-position: 0 0; } to { background-position: 0 50px; } }

@@ -1,0 +1,489 @@
+# Míster FC · Mundo 2026/27
+
+Juego de gestión futbolística en español con 193 ligas de 86 países, todos con al menos dos divisiones (hasta la 7.ª
+categoría inglesa, la 5.ª española, la 4.ª alemana, francesa, italiana y brasileña…), competiciones continentales y plantillas reales (noviembre de 2026).
+Todo el código y el diseño visual son originales.
+
+## Cómo jugar sin instalar nada
+
+Abre **`index.html`** (en la carpeta raíz, junto a `mister-fc/`) con doble clic en Chrome, Edge, Firefox o Safari.
+Es un único archivo que lleva dentro todo el juego (código, estilos, fuentes, escudos, banderas y la base de datos
+mundial). Funciona sin servidor y sin conexión a internet. La partida se guarda automáticamente en el navegador.
+
+Para regenerarlo después de cambiar el código:
+
+```bash
+npm run assets            # solo si cambian escudos de LaLiga, banderas o fuentes
+npm run build:standalone  # escribe ../index.html (~24 MB)
+```
+
+`build:standalone` compila el código en un único HTML (`vite.standalone.config.js`, con `vite-plugin-singlefile`) y después
+`scripts/inject_data.mjs` inserta la base de datos mundial (`world.json`, con los jugadores por columnas y comprimida con
+gzip + base64: 17 MB → 4,2 MB) y los escudos (`crests.json`, WebP de 96 px) como bloques `<script>`, que el juego lee al
+arrancar (la base de datos se descomprime con `fflate` en unos milisegundos). Así Vite no tiene que procesar 40 MB de
+JSON y la compilación tarda unos 5 segundos.
+
+Para que el visor de archivos y el móvil lo abran sin problemas: los escudos van recomprimidos
+(`scripts/compact_crests.py`: WebP al 75 % con la transparencia también comprimida; a 2× no se distingue del original y
+ocupan un tercio menos, 26 → 16,6 MB), el script del juego va al final del HTML para que se pinte enseguida una
+**pantalla de carga** (con aviso si tarda y botón de recargar si algo falla) y el guardado no se queda esperando si el
+navegador bloquea IndexedDB (a los 3 s sigue sin guardado). El `index.html` pasó de 35 MB a 24 MB: con 16 Mbit/s la
+pantalla de carga sale en medio segundo y el juego está listo en unos 14 s.
+
+## Jugar online y publicar actualizaciones (GitHub Pages)
+
+El juego se publica como una web estática en **GitHub Pages**, en `https://USUARIO.github.io/mister-fc/`, una dirección
+que no cambia nunca. El repositorio tiene dos ramas:
+
+- **`main`**: el código fuente. Los datos intermedios de los scripts de extracción (`scripts/*.json`, unos 35 MB) no se
+  suben; el resultado ya está en `src/data`.
+- **`gh-pages`**: la web compilada. La sube `npm run deploy` (`scripts/deploy_pages.mjs`): compila `build/web` con
+  `scripts/build_web.mjs` y la publica como un único commit que sustituye al anterior, así el repositorio no crece con
+  cada versión.
+  - `build/web` lleva el `index.html` autocontenido, `version.json`, el manifiesto con los iconos (se puede añadir a la
+    pantalla de inicio del móvil como una app) y la imagen que sale al compartir el enlace.
+
+```bash
+git push origin main                                          # el código
+GH_REPO=usuario/mister-fc GH_TOKEN=github_pat_… npm run deploy  # la web (DRY=1 para probar sin subir)
+```
+
+El token es de tipo *fine-grained* y da acceso solo a este repositorio con estos permisos:
+
+- **Contents**: Read and write.
+- **Pages** y **Administration**: Read and write. Solo hacen falta para activar Pages la primera vez; también se puede
+  activar a mano en Settings → Pages → «Deploy from a branch» → `gh-pages` / `(root)`.
+
+**Las partidas de cada jugador.** Cada partida se guarda en el navegador de quien juega (IndexedDB: base de datos
+`misterfc`, clave `misterfc:career:v3`); en GitHub no se guarda ninguna. Las actualizaciones no las borran por tres
+motivos:
+
+1. La dirección no cambia (el navegador asocia los datos a `https://usuario.github.io`).
+2. Al cargar una partida, `prepareSave` (`src/store.jsx`) la pone al día con la versión nueva.
+   **Regla:** cualquier cambio en el formato de la partida necesita su migración ahí, y `SAVE_KEY` no se cambia nunca.
+3. La primera vez que guarda, el juego pide al navegador almacenamiento persistente (`navigator.storage.persist()`).
+
+**Aviso de versión nueva.** El juego compara su versión con `version.json` al abrirse, al volver a la pestaña y cada 10
+minutos.
+
+- Si hay una más nueva, avisa con «Hay una versión nueva del juego · Actualizar».
+- Al pulsar «Actualizar», guarda la partida y recarga con `?v=…`, para saltarse la caché de 10 minutos de GitHub Pages.
+- No avisa durante un partido en directo ni mientras se simulan días.
+
+**Copia de seguridad.** «Más → Copia de seguridad de la partida» descarga la partida en un archivo `.mfc`, comprimido
+con gzip (unos 6 MB al empezar). Ese archivo se puede cargar en cualquier navegador o dispositivo, desde la misma ventana o
+desde la portada («¿Tienes una copia de tu partida? Cárgala aquí»). Sirve para cambiar de móvil o para no perder la partida
+al borrar los datos del navegador.
+
+A tener en cuenta:
+
+- Todas las webs de GitHub Pages de un mismo usuario comparten origen. Una copia de pruebas en
+  `usuario.github.io/otra/` usaría las mismas partidas: para probar, usar otra cuenta o cambiar el nombre de la base de
+  datos en `src/lib/save.js`.
+- En iPhone y iPad, Safari borra los datos de las webs que no se abren en 7 días, salvo que se hayan añadido a la
+  pantalla de inicio. La ventana de copia de seguridad lo explica.
+- GitHub Pages tiene un límite orientativo de 100 GB de tráfico al mes. Con un `index.html` de unos 24 MB son unas 4.000
+  descargas completas; los navegadores no lo vuelven a descargar mientras no haya versión nueva.
+
+## Cómo ejecutarlo en modo desarrollo
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # versión de producción en dist/
+```
+
+Para que la vista previa cargue rápido (también en el móvil), el servidor de desarrollo comprime todas las respuestas
+(gzip/brotli) y no envía `crests.json` entero: cada escudo se sirve aparte en `/__crest/<id>.webp` y el navegador solo
+pide los que aparecen en pantalla (ver `vite.config.js`). En total se descargan unos 6 MB en lugar de ~50 MB.
+La vista previa no usa recarga en caliente (`server.hmr` y `server.ws` desactivados): si el proxy cortaba el websocket,
+el cliente de Vite recargaba la página y la partida volvía a empezar, y además la vista previa del usuario se recargaba
+sola cada vez que se editaba un archivo. Para ver cambios, recarga la página. Las visitas, errores y peticiones lentas
+quedan en `/tmp/mfc-preview.log` para diagnosticar si la vista previa no carga.
+
+La partida se guarda en IndexedDB (clave `misterfc:career:v3`). Si el navegador no permite guardar
+(por ejemplo, en una vista previa aislada), el juego funciona igual, pero el progreso se pierde al cerrar.
+
+## Cómo se empieza
+
+La partida empieza siempre el 10 de agosto de 2026, en pretemporada y con el mercado de verano abierto (el modo «Temporada
+en curso», que aplicaba los resultados reales de LaLiga hasta el 18 de noviembre, se ha quitado).
+
+Puedes dirigir cualquier club de cualquiera de las 193 ligas (4.182 clubes y 101.840 jugadores). En las ligas por grupos se elige
+también el grupo.
+
+## Qué incluye
+
+- **Segunda división en todos los países**: los 49 países que solo tenían una liga (Marruecos, Serbia, Croacia, Ucrania,
+  Ecuador, Paraguay, Perú, Egipto, Argelia, Túnez, Sudáfrica, Irlanda, Islandia…) tienen ya su segunda, con los clubes de
+  2026/27 (o de 2026 en las ligas de año natural) y su formato real simplificado: ascensos directos, play-offs contra el
+  equipo de la superior, grupos regionales (Argelia, Túnez, Ghana, Nigeria, Bosnia, Indonesia, Centroamérica) y fases
+  finales. La primera de cada país tiene ahora sus descensos. Los filiales no suben a la categoría de su primer equipo;
+  en Australia y Canadá, cuyas primeras son ligas cerradas, la segunda no da ascenso. Datos de FotMob, 365scores,
+  Flashscore y Wikipedia (Canadá, Honduras, Irak, Malasia, Nueva Zelanda y Tanzania); plantillas de la fuente o de
+  Wikipedia y escudos reales.
+- **La siguiente categoría de las cinco grandes ligas**, con su formato de la temporada 2026/27:
+  - **Tercera Federación** (España 5.ª): 18 grupos de 18. El campeón de cada grupo asciende; del 2.º al 5.º juegan un play-off
+    de tres eliminatorias a doble partido (en las dos primeras, prórroga y, si persiste el empate, pasa el mejor clasificado;
+    la tercera se decide por penaltis). En total suben 27. Segunda Federación baja 5 por grupo y los cuatro peores 13.º juegan
+    el **torneo por la permanencia** (los dos perdedores descienden).
+  - **Step 3** (Inglaterra 7.ª): Northern Premier, Southern Central, Southern South e Isthmian (22 clubes cada una). Sube el
+    campeón y el ganador del play-off del 2.º al 7.º. La National League North/South baja 4 por grupo.
+  - **Regionalliga** (Alemania 4.ª): West, Nord, Nordost, Südwest y Bayern. Ascienden tres campeones directos y los otros dos
+    juegan un play-off, según la rotación oficial. La 3. Liga baja 4.
+  - **National 1** (Francia 4.ª): 3 grupos de 16-17; suben los campeones y la Ligue 3 baja 3.
+  - **Serie D** (Italia 4.ª): 9 gironi de 18; suben los campeones. La Serie C baja al último de cada grupo y juega play-out
+    (16.º contra 19.º y 17.º contra 18.º).
+  - Los clubes que suben y bajan se reparten entre los grupos por geografía (coordenadas de GeoNames).
+- **Categorías inferiores**: National League North/South (Inglaterra 6.ª), Primera y Segunda Federación (España 3.ª y 4.ª),
+  Ligue 3, 3. Liga, Serie C, Liga Portugal 2 y Liga 3, Série C y D, Primera B Metro/Federal A y las segundas divisiones de
+  Bélgica, Turquía, Austria, Suiza, Dinamarca, Grecia, Suecia, Noruega, Rumanía, Polonia, Chequia, Hungría, Bulgaria, Israel,
+  Japón, Corea, China, Arabia Saudí, Irán, Chile, Colombia y Uruguay.
+- **Ligas con su formato real**: liga regular, fases por grupos o zonas, segundas fases por el título y la
+  permanencia (Escocia, Bélgica, Dinamarca, Grecia, Gales…), Apertura y Clausura con liguillas y finales
+  (México, Argentina, Colombia, Centroamérica…), ascensos, descensos y play-offs de ascenso y de permanencia.
+  Ligas por grupos con ascensos, descensos y play-offs por grupo. Los filiales no pueden ascender a la categoría de su primer
+  equipo ni por encima (en Alemania e Italia, nunca por encima de la 3.ª).
+- **Competiciones continentales** a las que se accede por la clasificación: Champions League, Europa League y
+  Conference League con fase liga de 36 equipos y rondas previas, Libertadores, Sudamericana, Copa de Campeones de
+  la CONCACAF, Liga de Campeones de la AFC y de la CAF.
+- **Coeficientes UEFA por país** (sistema de 5 temporadas). Cada resultado europeo suma puntos y la clasificación
+  decide cuántas plazas tiene cada país la temporada siguiente.
+- **Mercado mundial, fichajes como en World Soccer Champs**: cualquier jugador se puede fichar (no hay etiquetas de
+  «transferible») y el precio es su **valor de mercado**: «Fichar por X» y es tuyo (el jugador siempre firma; no hay
+  salarios, cláusulas ni contratos a la vista). Muy de vez en cuando (1 de cada 10, `EXTRA_ASK_CHANCE`) el club sube el
+  precio unos millones —proporcional al jugador y **nunca más de 10 M€**— y decides si lo pagas o lo dejas; esa subida
+  se decide una vez por jugador (45 días), así que volver a abrir la ficha no la cambia. Ojeo de jugadores.
+- **Ventas como en World Soccer Champs**: en la ficha de tus jugadores sale **«Vender · X»** y se vende en el acto (no
+  hay «poner a la venta» ni esperar ofertas, y tampoco «dejar libre»). Lo compra un club que pueda pagarlo y al que le
+  encaje por nivel (más o menos la mitad de las veces de tu país, un tercio de tu confederación y el resto de más lejos)
+  y paga su **valor de mercado**; con el mismo sistema que cuando fichas, 1 de cada 10 veces pone algo más (3, 5, 8
+  millones… en proporción al jugador, **nunca más de 10 M€**). La oferta se decide una vez (45 días). Con el mercado
+  cerrado la venta queda cerrada, el dinero entra ya y el jugador se marcha el día que abre la ventana (también si la
+  temporada nueva empieza el 1 de julio); en la plantilla sale «Vendido». Hace falta un mínimo de 16 jugadores y dos
+  porteros. Siguen llegando de vez en cuando ofertas de otros clubes (nunca más de 10 M por encima de su valor).
+- **Agentes libres como en World Soccer Champs**: los jugadores sin club aparecen como un equipo más, **«Agentes
+  libres»** (con su escudo, en el mercado, el buscador por club y las fichas), y **no salen gratis**: su precio es su
+  valor de mercado, que es la prima de fichaje, el sueldo y las comisiones todo junto, sin negociar ni pagar más. Al
+  empezar están los **agentes libres reales** de 2026/27 (`scripts/fetch_free_agents.py`: 72 jugadores que FotMob da
+  sin club, como Jadon Sancho, Mauro Icardi, Paul Pogba, Wilfried Zaha, Zinchenko o Sterling; también se añaden a las
+  partidas empezadas en la primera temporada). Después la bolsa se llena sola con los que acaban contrato y no renuevan
+  y con los descartes de los clubes; la IA solo ficha agentes libres cuando le faltan jugadores.
+- **Últimos traspasos** (Fichajes → Últimos traspasos): todos los fichajes del mundo, los tuyos y los de la IA, con
+  fecha, posición, edad y media del jugador, club de origen y de destino (escudo y liga) y precio. Filtros: tu liga,
+  tu país o todo el mundo (por confederación, país y liga), esta ventana, la temporada o toda la partida, búsqueda y
+  orden por fecha o precio. Resumen de operaciones, dinero movido, fichaje más caro y agentes libres, y balance por
+  club (altas, bajas, gasto, ingresos); al pulsar un club se ven todas sus altas y bajas. La ficha de cada club
+  muestra también sus altas y bajas de la temporada. Durante las ventanas el mercado de la IA tiene un volumen
+  parecido al real: unos 110 intentos al día en verano y 45 en invierno (más en los últimos días), miles de operaciones
+  por ventana. Además de los que dan el salto a un club mayor, los grandes venden a los que les sobran a clubes más
+  modestos y los agentes libres encuentran equipo; cuanto más caro, más difícil que se cierre (una docena de traspasos
+  de más de 60 M por verano). La partida guarda las últimas 25.000 operaciones.
+- **Resultados después de cada partido**: el informe del partido se abre en la pestaña «Jornada», con todos los
+  resultados de esa jornada de tu competición (también los de otros días), los goleadores, la clasificación con los
+  puestos que sube o baja cada equipo y el resto de grupos si los hay; **debajo, el resto de categorías de tu país**
+  (su jornada de esos días, con todos los grupos y los play-offs cuando se juegan). Pulsando un partido se abre su
+  informe y «Volver» te deja **en el mismo punto de la lista** donde estabas.
+- **Resultados** (en «Más»): todos los partidos de un día en todas las competiciones del mundo,
+  las tuyas primero y justo debajo **todas las demás categorías de tu país**; luego las continentales y el resto del
+  mundo. Navegación por días y filtros (tus competiciones, tu país, confederación, país). Desde cada competición se va a
+  su clasificación o a sus «Jornadas». Al cerrar el informe de un partido la lista se queda donde estaba.
+- **Selectores propios del juego** (`Picker` en `src/components/ui.jsx`): ningún desplegable usa el `<select>` del
+  navegador (en el móvil abría la ventana del sistema, la de Android/Google). Se abre una hoja del juego con buscador en
+  las listas largas, grupos con su bandera (el de competiciones: tus competiciones, tu país, continentales y país por
+  país) y el elegido ya a la vista.
+- **Máximos goleadores y asistentes** (top 10) de cada liga y competición.
+- Simulación minuto a minuto de tus partidos y de tu liga, con partido en directo y centro táctico (5 cambios en
+  3 ventanas); el resto del mundo se resuelve con un modelo rápido.
+- **Partido en directo al estilo OSM (Match Experience)**, sin campo, sin jugadores dibujados y sin personaje:
+  - Con los **mismos colores que el menú** (verde pizarra y lima; también en modo claro): fondo de estadio desenfocado,
+    **marcador** arriba (escudos, nombres, tu nombre de mánager, competición y
+    resultado) con el **cronómetro** colgando debajo (minuto, DESC, FIN).
+  - **Línea de tiempo vertical** en el centro: cada evento es una píldora con la camiseta y el dorsal del jugador, a la
+    izquierda los del local y a la derecha los del visitante, la más reciente arriba. Goles («¡GOL!», asistente y
+    resultado), ocasiones falladas con ✖ (de color lima las tuyas, roja las del rival), tarjetas, cambios (entra/sale),
+    lesiones, penaltis y VAR.
+  - **Ocasiones claras** (unas 9 por partido; solo una de cada tres acaba en gol, las demás son paradas, palos o fuera): el balón vuela con su estela hacia una portería en 3D; según el desenlace
+    la red se abomba (¡GOL!) o sale una ✖ grande con ¡PARADA!, ¡AL PALO!, ¡FUERA!, ¡POR ENCIMA! o PENALTI FALLADO. El
+    marcador no cambia hasta que el balón entra. «Saltar jugada» (o Esc / espacio, o tocar la pantalla) la termina.
+  - Lluvia de «¡GOL!» cuando marcas, de «¡NOOO!» cuando marca el rival o el VAR te anula un gol, y de «¡SÍÍÍ!» cuando se
+    lo anula al rival.
+  - **VAR**: revisa uno de cada cinco goles (anula alrededor del 5 %: fuera de juego, mano o falta previa) y uno de cada
+    cuatro penaltis (retira alrededor del 30 % de los revisados): «Revisando…» y decisión «GOL VÁLIDO», «GOL ANULADO»,
+    «PENALTI» o «NO HAY PENALTI».
+  - **Nombres completos** de los jugadores en todas las píldoras, jugadas, VAR, comentarios y listas del directo, como en
+    los menús (los muy largos pasan a dos líneas o más en vez de cortarse).
+  - **Comentarios** en un bocadillo de texto abajo (efecto de máquina de escribir), sin voz.
+  - **Sonido de la afición** (Web Audio API, sin conexión: los MP3 van dentro del juego; `src/components/crowd.js`).
+    Las reacciones suenan **en el mismo instante del resultado del tiro**: cada grabación se reproduce desde el punto en
+    que ya está a -8 dB de su máximo (`START`; antes el gol llegaba a sonar fuerte 0,6–0,8 s tarde y el «uyyy» hasta
+    1,9 s), con una entrada de 40 ms y el audio en modo de baja latencia (`latencyHint: 'interactive'`).
+    ambiente de estadio en bucle (murmullo en el descanso) y reacciones de la grada del equipo de **casa**: celebra los
+    goles del local, «¡uyyy!» cuando el local falla una ocasión clara, **silbidos** cuando la ocasión es del visitante,
+    silencio cuando marca el visitante; pitada si el VAR le anula un gol al local; al final, aplauso si gana el local y
+    pitada si pierde. Se para con la pausa y se silencia con el botón del altavoz (o en los datos del partido).
+    Los navegadores no dejan sonar nada hasta que se toca la pantalla: el toque en «Jugar en directo» (o cualquier toque
+    durante el partido) desbloquea el audio, y si aun así está bloqueado aparece abajo el aviso **«Toca para activar el
+    sonido»**. Los MP3 se decodifican desde el propio HTML (sin `fetch`, así funciona sin red o con CSP estricta); en
+    iPhone/iPad la página pasa a reproducir multimedia (`navigator.audioSession = 'playback'` y un `<audio>` silencioso),
+    para que el interruptor de silencio no calle el partido; sin Web Audio se usan elementos `<audio>`.
+    Grabaciones reales CC0 de freesound.org (estadio Millerntor del FC St. Pauli, de Philipp Feit, y la grada de la
+    GSC 2024, de Shane Vincent), cortadas y comprimidas con `scripts/build_sounds.py` (8 sonidos, 664 KB).
+  - Controles abajo: «Saltar» (al descanso o al final), pausa, velocidad 1x/2x/4x, sonido, táctica (cambios y centro
+    táctico) y datos (estadísticas, alineaciones/notas, todos los comentarios y otros partidos). En los datos se pueden
+    quitar las ocasiones claras con el balón.
+- **Palmarés de cada club** como en World Soccer Champs (`src/components/Palmares.jsx`): vitrina con los trofeos
+  dibujados y el número de títulos (×36…), la última temporada ganada y, al tocar un trofeo, todas las temporadas.
+  Separado en internacionales, nacionales y regionales; el total arriba. Se abre tocando cualquier equipo en las tablas
+  (ficha del club → **«Ver palmarés»**, con sus trofeos principales en miniatura) y desde tu **Plantilla**. Es el
+  palmarés oficial real (FotMob; la Copa Intertoto 1995–2008, de Wikipedia), sin amistosos ni torneos de pretemporada
+  (Gamper, Audi Cup, Emirates Cup…), y los títulos que se ganan en la partida (ligas, cada torneo corto donde cuentan
+  por separado, campeones de grupo y continentales) se suman al momento y salen en verde. Ilustraciones dibujadas a
+  partir de fotos del trofeo real (forma, asas, base y colores) para LaLiga, LaLiga Hypermotion (el mismo trofeo en
+  oro), Copa del Rey, Supercopa de España, Champions, Europa League, Conference, Supercopa de Europa, Mundial de Clubes
+  (diseño 2005–2024), Copa Intercontinental (2024), Libertadores, Premier League, Meisterschale, Recopa e Intertoto
+  (`src/assets/trophies`); el resto son dibujos SVG del mismo estilo: copa de liga con la cinta de los colores del país,
+  plata para las segundas y bronce más abajo, copas con corona, supercopas con estrella, Community Shield y
+  continentales con su color.
+- **Temporadas infinitas**: al acabar cada temporada se empieza la siguiente sin límite de años (ascensos y descensos,
+  sorteos continentales por coeficiente, mercados de fichajes de cualquier año, desarrollo, retiradas y nuevos talentos
+  inventados cada verano). Probado sin interfaz con 10 temporadas seguidas (2026/27 → 2035/36): todas las
+  competiciones terminan, los grandes siguen arriba (el Real Madrid pasa de 86,8 a 91,8 de media; Barça y Atlético,
+  igual) y los canteranos generados llegan al top 100 mundial; la memoria no crece de una temporada a otra.
+- **Copas y competiciones mundiales de clubes** (`src/game/world/cups.js`): la **copa de cada país** (86: Copa del Rey,
+  FA Cup, DFB-Pokal, Coppa Italia, Coupe de France…, con su nombre real) con su **formato real 2026/27**: los de menos
+  categoría empiezan y los grandes entran después. Copa del Rey: 116 clubes, los 112 que no juegan la Supercopa en la
+  primera ronda (28 oct) y los cuatro de la Supercopa en dieciseisavos; sorteo por categorías (los de Primera contra los
+  más modestos), en casa el de menos categoría, semifinales a ida y vuelta y final en La Cartuja (24 abr). FA Cup: League
+  One y League Two con 32 de la previa en la primera ronda, Premier y Championship en la tercera, sorteo puro y
+  semifinales y final en Wembley. DFB-Pokal: 64 desde la primera ronda (profesionales contra modestos, en casa del
+  modesto). Coppa Italia: 44 en un cuadro fijo por ranking, los ocho primeros de la última Serie A en octavos, en casa el
+  mejor clasificado. Coupe de France (la Ligue 2 en la séptima ronda, la Ligue 1 después de la octava), Taça de Portugal
+  y KNVB Beker (los que juegan en Europa entran una ronda más tarde), Copa de Escocia, Copa do Brasil (126 clubes, nueve
+  fases) y Copa Argentina (64, sedes neutrales). El resto de países: la segunda división y las inferiores juegan las
+  primeras rondas y la primera entra cuando quedan 32 (o 16) equipos. Las fechas son las reales siempre que se puede:
+  se planifican al crear la temporada y cada ronda se fija al sortearla con los equipos que la juegan (sin chocar con sus
+  ligas, las competiciones continentales, las supercopas ni las ventanas FIFA). Las partidas guardadas rehacen las
+  copas que aún no han empezado; la **supercopa** de cada país
+  (campeón de liga contra campeón de copa; España e Italia, a cuatro en enero y diciembre); la **Supercopa de Europa**
+  (agosto), la **Recopa Sudamericana** (febrero, ida y vuelta), la **Copa Intercontinental de la FIFA** (diciembre:
+  Derbi de las Américas, Copa África-Asia-Pacífico, Copa Challenger y final contra el campeón de Europa) y el **Mundial
+  de Clubes** de 32 equipos cada cuatro años (junio de 2029, 2033…: campeones continentales de las cuatro últimas
+  temporadas y los mejores del ranking). En la primera temporada, los campeones que se enfrentan salen del palmarés real
+  (PSG–Aston Villa en la Supercopa de Europa; Flamengo, Toluca, Mamelodi Sundowns y Al Ahli en la Intercontinental…). Los
+  títulos de copa, supercopa y mundiales se suman al palmarés de cada club.
+- **Selecciones nacionales** (`src/game/world/nations.js`, `scripts/build_nations.py`): 146 selecciones (las
+  nacionalidades con al menos 16 jugadores en el mundo del juego; Rusia no, por estar suspendida), cada una con su
+  convocatoria de los 26 mejores (3 porteros) que se renueva en cada ventana. Calendario FIFA real (septiembre-octubre,
+  noviembre, marzo y junio, sin liga esos sábados) y las competiciones de World Soccer Champs con su formato: **Liga de
+  Naciones** (años pares; 2026/27 con los grupos reales de las ligas A–D, cuartos en marzo y final a cuatro en junio;
+  ascensos y descensos para la siguiente), **Eurocopa** (2028 y cada cuatro años: clasificación de marzo a noviembre
+  del año siguiente con grupos de cinco y de cuatro —los de los cuartos de la Liga de Naciones—, repesca en marzo y
+  fase final de 24), **Mundial** (2030 con España, Portugal y Marruecos de sede y Argentina, Uruguay y Paraguay por el
+  centenario; 2034 en Arabia Saudí: clasificación de la UEFA, la CONMEBOL —liguilla en dos temporadas—, la CAF, la AFC
+  —tercera y cuarta ronda—, la CONCACAF y la OFC, repesca intercontinental y fase final de 48 con dieciseisavos),
+  **Copa América** (2028…), **Copa Africana** (años impares, con su clasificación), **Copa Asiática** (enero de 2027 en
+  Arabia Saudí, 2031…) y **Copa Oro** (años impares). Las fases que duran dos temporadas siguen con la clasificación
+  acumulada. Las fases finales se juegan en junio (todas terminan antes del 1 de julio). Los partidos se simulan como los
+  de la IA; los goles cuentan para los goleadores de cada torneo, no para las estadísticas del club. Cada selección
+  tiene su ficha (convocatoria, últimos partidos) y su palmarés (Mundial, Eurocopa, Copa América, Copa Africana,
+  Asiática, Copa Oro y Liga de Naciones reales, hasta el Mundial 2026 de España, más los de la partida).
+- **Partidas guardadas de antes**: al cargarlas se añaden las selecciones, las instalaciones y la cantera, y las
+  competiciones de la temporada en curso que aún no han empezado (las copas con las rondas que quedan, la Copa
+  Asiática, la clasificación para la Eurocopa, la Copa Africana, la Copa Oro…). El resto llega con la temporada
+  siguiente.
+- **Instalaciones** («Más» → Instalaciones; `src/game/facilities.js`): **Entrenamiento** y **Cantera**, de 1 a 10
+  estrellas cada una, que se mejoran por separado pagando del presupuesto de fichajes (de 0,3 M€ la 2.ª estrella a
+  12,5 M€ la 10.ª). Cada club empieza con las que le tocan por su categoría y su nivel (las grandes canteras, alguna
+  más); los rivales invierten cuando les sobra dinero y no necesitan fichar; al **descender, cada instalación pierde 3
+  estrellas**. El entrenamiento acelera la progresión de los jugadores (del 76 % al 130 %) y frena a los veteranos con
+  8 estrellas o más; la cantera da más canteranos cada temporada (de 3 a 7) y con más calidad y potencial. En la ficha
+  de cada club se ven sus estrellas.
+- **Cantera**: cada temporada llegan canteranos de 15 a 17 años; se suben al primer equipo cuando quieras («Subir»), a
+  los 19 se marchan si no han subido, y si te quedas con menos de 16 jugadores suben solos los mejores.
+- **Nuevos talentos** (jugadores inventados, como en World Soccer Champs; `makeYouth` en `src/game/career.js`): cada
+  verano salen unos 4.000 jugadores nuevos de 16 a 19 años en las canteras de todo el mundo, distintos en cada partida
+  (nombre y apellido al azar con nombres reales de su nacionalidad, sin repetir nombre completo; casi siempre del país
+  del club y alguno de las nacionalidades que más abundan en su liga). Primero el relevo de cada retirado (misma
+  demarcación), luego los clubes con menos de 22 jugadores (si hay un agente libre de su nivel, ficha antes a ese) y,
+  por último, las promesas del año, hasta mantener estable la población mundial (unos 102.000 jugadores). La calidad
+  depende del nivel del club y de las estrellas de su cantera; de vez en cuando sale una joya, también en un club
+  modesto (más en los países con más talento), y muy de vez en cuando una figura generacional. Una noticia presenta a
+  las promesas más destacadas y su ficha lleva la etiqueta «Nuevo talento» esa temporada (el potencial, como siempre,
+  solo tras ojearlos). **Potenciales dinámicos**: al crear la partida, el techo de los jóvenes reales (hasta 23 años)
+  varía un poco, así que cada mundo tiene sus joyas ocultas y sus decepciones (las grandes promesas ya conocidas
+  apenas cambian). **Retiradas** por edad desde los 33 (6 %, 15 %, 28 %, 45 %, 60 %, 75 % y a los 39 todos; las figuras
+  aguantan algo más); los que llevan tiempo sin equipo dejan el fútbol antes y la bolsa de agentes libres no pasa de 2.000.
+- **Rotación de la CPU** (`src/game/rotation.js`): los rivales no repiten siempre el mismo once. Descansan los
+  cansados y, con el calendario apretado (dos partidos en tres días) o con un partido más importante a la vista, algunos
+  titulares; de vez en cuando entra un suplente de nivel parecido. **En la copa, los grandes sacan a los suplentes**:
+  en las primeras rondas, un equipo de Primera contra uno de menos categoría deja en el banquillo a 5-8 titulares
+  (muchas veces también al portero, el «portero de copa») y da minutos a los sub-21; entre equipos de Primera rota 2-4;
+  en cuartos, menos; semifinales y final, con todo. En agosto se rota menos (la plantilla está fresca) y los modestos
+  sacan lo mejor contra los grandes. Funciona igual en el motor completo (tu liga) y en el simulador del resto del
+  mundo, y la previa del partido enseña el once que va a salir y quién descansa («Rotaciones: descansan…»).
+- **Lesiones con parte médico**: en todas partes sale qué tiene cada lesionado y cuánto le queda («Rotura fibrilar ·
+  vuelve en 2 semanas»): tarjeta «Enfermería y bajas» en Inicio (con el alta prevista y los sancionados), sección
+  «Enfermería» y línea bajo el nombre en la plantilla, parte médico en la ficha (lesión, tiempo de baja, alta prevista y
+  barra de recuperación), alineación, ficha de cualquier club, previa del partido (también las bajas del rival y por
+  qué), aviso del centro táctico en el directo y crónica. Ahora también se lesionan los jugadores de los partidos
+  simulados del resto del mundo y los que juegan con su selección (te avisan si es uno tuyo).
+- **Éxodo tras el descenso**: las figuras de un equipo que baja (sus seis mejores, si están claramente por encima del
+  nivel de la nueva categoría) tienen muchas papeletas para irse ese verano a un club de más categoría y de su nivel
+  (del 80 % el mejor al 30 % el sexto; menos los veteranos), casi siempre en las primeras semanas del mercado y algo
+  más baratos que su valor; salen en «Últimos traspasos» y en las noticias. Si el que baja es tu equipo, tus mejores
+  jugadores reciben muchas más ofertas de clubes de más categoría (aceptarlas o no sigue siendo cosa tuya).
+- **Ofertas de trabajo** al acabar la temporada (como en World Soccer Champs): unas cinco ofertas de clubes de un nivel
+  parecido al tuyo (mejores si cumples el objetivo, asciendes o ganas títulos; peores si desciendes), de tu país, de tu
+  continente y de más lejos. En la pantalla de la temporada eliges quedarte o fichar por otro club; al empezar la
+  siguiente temporada entrenas al nuevo (con su cantera, sus cuentas y su once) y el antiguo pasa a la IA.
+- **Premios individuales** con el criterio de World Soccer Champs (`src/game/awards.js`): **Balón de Oro** (los mejores
+  de los mejores equipos y ligas: media, goles y asistencias según el nivel de la liga, nota y títulos —Champions,
+  liga, copa, Mundial, Eurocopa…— con algo de azar; podio de tres), **Bota de Oro** (goles de liga por el factor de la
+  liga: ×2 en las cinco mejores por coeficiente, ×1,5 de la 6.ª a la 22.ª) y **Guante de Oro** (el mejor portero por
+  media, con algo de azar; la liga no influye). Se ven en la pantalla de la temporada y en la ficha de cada jugador,
+  con sus premios reales (Balón de Oro, Bota de Oro europea y Trofeo Yashin: Kane, Ballon d'Or y Bota de Oro 2026;
+  Unai Simón, mejor portero 2026; Cristiano, Modrić, Rodri, Dembélé, Haaland, Mbappé, Courtois, Donnarumma…).
+- **Cambios automáticos** en el directo (Táctica → Sustituciones, o en los datos del partido): el ayudante cambia a
+  los cansados y lesionados y, si vas perdiendo, mete más ataque; la táctica sigue siendo tuya. Se recuerda.
+- **Mercado con «Ver jugadores»**: los filtros se preparan y la lista se actualiza al pulsar el botón (o Intro en el
+  buscador), que te lleva a los resultados; «Limpiar» quita todos los filtros.
+- **Nombres completos** en todos los resultados (goleadores de cada partido, crónicas, notas, alineaciones).
+- **Sin confianza de la directiva ni destituciones**: nadie te echa (las partidas guardadas en las que te habían
+  destituido siguen adelante); el objetivo de la temporada queda como referencia.
+- Sin apartado de club ni contratos: no hay pantallas de finanzas, estadio ni masa salarial, ni salarios, cláusulas o
+  contratos en las fichas, la plantilla, el mercado o la negociación (los de tus jugadores se renuevan solos); el
+  dinero disponible es el presupuesto de fichajes.
+- Diseño propio «Pizarra»: superficies verde pizarra con acento lima, tipografías Space Grotesk y Manrope (Barlow
+  Condensed en el partido en directo). Modo claro y modo oscuro.
+- **Todo en vertical**: el juego usa siempre el diseño del móvil, con la barra flotante abajo. En pantallas anchas
+  (ordenador, tableta o móvil girado) se ve en una columna centrada de 440 px con su propio scroll: las ventanas, el
+  menú y el partido en directo quedan dentro de la columna. Nunca se muestra en horizontal.
+
+## Datos
+
+| Fuente | Uso |
+| --- | --- |
+| fmag.tr | Plantillas y valores de las 8 grandes ligas europeas (`scripts/scrape_players.py`, `scripts/fetch_fmag_leagues.py`) |
+| es.wikipedia.org | Calendario de LaLiga, resultados reales, goleadores y asistentes (`scripts/parse_wiki.py`) |
+| API pública de ESPN | Clubes, plantillas, estadios, clasificaciones y participantes continentales (`scripts/fetch_world.py`, `scripts/fetch_venues.py`, `scripts/fetch_guests.py`) |
+| API pública de FotMob | Ligas inferiores y países sin datos de ESPN: tablas, formato (zonas de ascenso/descenso), plantillas con fecha de nacimiento y valor, y alineaciones de los últimos partidos (`scripts/fetch_fotmob.py`) |
+| es/en.wikipedia + Wikidata | Plantillas de los clubes que FotMob no cubre (`scripts/fetch_wiki_squads.py`) |
+| futbolme.com | Tercera Federación: grupos, clasificaciones, plantillas, estadios y escudos (`scripts/fetch_futbolme.py`) |
+| Flashscore / Soccerway | Serie D y National 1: grupos, clasificaciones y escudos (`scripts/fetch_flashscore.py`) |
+| foot-national.com | Plantillas (parciales) de National 1 (`scripts/fetch_flashscore.py`) |
+| 365scores, thefishy.co.uk, TheSportsDB | Liga FUTVE 2 (tablas, plantillas, escudos) y clasificaciones de la Cymru North y la Cymru South; escudos y estadios que faltan (`scripts/fetch_lower.py`) |
+| GeoNames (CC BY 4.0) | Coordenadas de las ciudades para repartir los grupos, también Gales y Venezuela (`scripts/build_gazetteer.py`) |
+| Wikipedia (coeficiente UEFA) | Coeficientes de país de las últimas temporadas (`scripts/uefa_assoc_rows.json`) |
+| Transfermarkt / ESPN / FotMob (imágenes) | Escudos (`public/crests`, `src/data/world/crests.json`) |
+| TheSportsDB / Wikipedia (imágenes) | Escudos que no están en ESPN ni en FotMob (`scripts/fetch_crest_fix.py`) |
+| 365scores, Sofascore (CDN de imágenes), ysscores, ligikuu.co.tz, PSL, Flashscore (imágenes) | Escudos de las segundas nuevas que ninguna otra fuente tenía (Honduras, Nueva Zelanda, Irak, Tanzania, Sudáfrica), en `scripts/crest_fix.json` y `CREST_OVERRIDE` |
+| flag-icons / flagcdn | Banderas (`public/flags`) |
+| API pública de FotMob (`/api/data/teams`) | Palmarés real de 2.930 clubes (1.604 con títulos) (`scripts/fetch_honours.py` → `honours_raw.json`) |
+| en.wikipedia.org | Ganadores de la Copa Intertoto 1995–2008 (`scripts/build_honours.py`) |
+| Varias (Wikipedia, UEFA, prensa) | Palmarés de las selecciones (`scripts/build_nations.py`), premios reales de los jugadores (`scripts/build_awards.py`), grupos reales de la Liga de Naciones 2026/27 y sedes de los próximos torneos (`src/game/world/nations.js`) |
+
+- `scripts/fetch_honours.py` enlaza cada club con su ficha de FotMob (id directo, URL del escudo, tablas de liga y
+  buscador) y descarga su palmarés; `scripts/build_honours.py` quita amistosos, filiales, femenino y repescas, clasifica
+  las 626 competiciones (internacional/nacional/regional, categoría, nombre en español, dibujo) y añade la Intertoto →
+  `src/data/world/honours.json` (160 KB, fuera de la partida guardada: también lo ven las partidas antiguas).
+  `scripts/build_trophies.py` recorta las ilustraciones de `scripts/trophy_src` (fondo blanco → transparente, 240 px;
+  también los huecos cerrados por el contorno, como el interior de las asas, sin tocar los brillos del metal). Para
+  añadir un trofeo: ilustración en `scripts/trophy_src/<arte>.webp`, `python3 scripts/build_trophies.py`, la clave en
+  `IMG` de `Palmares.jsx` y el arte en `classify()` de `build_honours.py` (por id de FotMob) → `python3 scripts/build_honours.py`.
+- `scripts/build_data.py` genera los datos de LaLiga (`src/data/clubs.json`, `src/data/fixtures.json`).
+- `scripts/world_meta.py` define las 193 ligas y su formato (las segundas nuevas, con `sec()`; sus datos los descarga
+  `scripts/fetch_second.py` → `second_raw.json`, y `--wiki` completa plantillas con Wikipedia). `scripts/build_world.py` genera `src/data/world/world.json`.
+- `scripts/fetch_world_assets.py` descarga y comprime los escudos del resto del mundo (96 px, WebP). Guarda de qué URL
+  salió cada uno (`scripts/crest_srcs.json`) y lo rehace si la URL cambia. Quita el fondo blanco u opaco de los
+  escudos que lo traen (relleno desde el borde de los píxeles casi blancos, solo si al menos dos esquinas o el 30 % del
+  borde lo son, y un anillo de 2 px de blanco a transparente; `KEEP_BG` para los escudos cuyo recuadro blanco es parte
+  del diseño, `HULL_BG` para los que tienen el interior abierto —solo se quita el blanco de fuera de su envolvente— y
+  `PLATE_BG` para los logotipos ya transparentes con letras negras, a los que se les pone una placa blanca con su forma).
+  `REDO_IDS=id,id|@lista.json` rehace solo esos clubes (no usar `FORCE=1`, que lo aplicaría sin revisar a todos).
+- **Escudos casi negros o casi blancos** (Juventus, Swansea o Tottenham en el tema oscuro; FC Lahti u Oxford en el claro):
+  `fetch_world_assets.py` mide el contraste WCAG de cada píxel con el fondo de cada tema y escribe
+  `src/data/world/crest_tone.json` (`{"d": [...], "l": [...]}`); `Crest()` les pone un halo fino del color contrario
+  (clases `crest-dk`/`crest-lt` de `index.css`) solo en el tema en el que no se verían.
+- **Filiales**: usan el mismo escudo que su primer equipo (en `crest_urls.json` y `crests.json` aparecen como
+  `"=<id del primer equipo>"` y se resuelven al pintar, así que también sirve para partidas guardadas) y los colores de
+  su equipación. Excepciones con escudo propio real (`RESERVE_OWN_CREST` en `build_world.py`): Sevilla Atlético,
+  CD Ilicitano (Elche), Atlético Onubense, Cádiz CF Mirandilla y Juventus Next Gen. `CREST_OVERRIDE` fija el escudo de
+  los clubes cuya fuente lo trae roto o equivocado (Hartlepool, Maysan, el logotipo genérico «365» de Mbeya Kwanza) o
+  solo a 50 px (15 clubes de Tanzania, Honduras, Albania, Croacia, Serbia, Sudáfrica e Irak). `CLUB_RENAME` aplica los
+  cambios de nombre reales que la fuente aún no tiene (B19 → Kigamboni United; «NWU Makifeng» → NWU Mafikeng).
+- `scripts/fetch_crest_fix.py` busca los escudos que la fuente no trae (ESPN no tiene logo de muchos clubes: casi todos los
+  rumanos, galeses, chipriotas, indios, recién ascendidos e invitados africanos): primero en la tabla de FotMob de su liga
+  (`ESPN_FOTMOB` en `world_meta.py`) o en las competiciones continentales, después en TheSportsDB, y los casos raros a mano
+  (`CREST_MANUAL`). Escribe `scripts/crest_fix.json` (135 entradas `{id: {name, src, url}}`, 44 de ellas buscadas a mano
+  en 365scores, Sofascore, ysscores, ligikuu.co.tz, Wikipedia y la PSL), que `build_world.py` aplica solo a los clubes sin
+  URL de escudo. Orden: `build_world.py` → `fetch_crest_fix.py` → `build_world.py` → `fetch_world_assets.py` →
+  `build_world.py`. Resultado: 0 clubes sin escudo real (4.182 clubes; los genéricos de las fuentes —el «365» de 365scores,
+  el «default» de ESPN— se descartan).
+- Ligas de ESPN con la lista de equipos desfasada (`SYNC_LEAGUES`: Rumanía, Suiza, Chipre, 2.ª–4.ª de Escocia, Gales y
+  Venezuela): su composición 2026/27 sale de la tabla de FotMob (`fetch_fotmob.py leagues|teams|pack-add ROU1,…`; si FotMob
+  da varias tablas —Apertura, Clausura, cuadrangulares— se usa la más grande sin repetir equipos). Los equipos de ESPN que
+  siguen conservan id y plantilla, también los invitados del mismo país que juegan la liga (UCV en Venezuela); los
+  ascendidos que faltaban se construyen con FotMob. Así no hay clubes repetidos en dos categorías (Metaloglobus y Unirea
+  Slobozia estaban en la Superliga y en la Liga 2).
+- En las ligas de `SYNC_FRESH` (Gales: ESPN solo tiene las plantillas de 2024) los clubes que siguen conservan su id
+  (escudo, partidas guardadas), pero la plantilla se rehace como la de los recién ascendidos. FotMob no publica plantillas
+  ni alineaciones galesas, así que salen de en.wikipedia (`fetch_wiki_squads.py WAL1`). Los estadios y las ciudades que
+  FotMob no trae están en `SYNC_VENUE_FIX` (`world_meta.py`).
+- **Cymru Premier 2026/27** (formato de la FAW): 16 clubes a ida y vuelta (30 jornadas) y después tres grupos a una vuelta
+  que arrastran los puntos: 1.º–6.º por el título (jornada 35), 7.º–10.º grupo europeo (jornada 33) y 11.º–16.º por la
+  permanencia. **Play-off de la Conference League** (`euroPlayoff`, competición `EPO-WAL1`): del 2.º al 7.º a partido único
+  en casa del mejor clasificado; su ganador ocupa la plaza siguiente a la del campeón y la de la copa (que no se juega)
+  pasa al mejor clasificado que quede, como hace la UEFA. Bajan el 15.º y el 16.º; el 14.º juega el **play-off de la Cymru
+  Premier** contra el ganador de la semifinal entre los subcampeones de la North y la South.
+- **Cymru North y Cymru South** (`WAL2`, 2 × 16, ida y vuelta): sube el campeón de cada una. FotMob no las cubre:
+  `fetch_lower.py` toma la composición 2026/27 (FAW, contrastada con Transfermarkt), la clasificación de thefishy.co.uk,
+  estadio, escudo y plantilla de en.wikipedia (si faltan, TheSportsDB o 365scores). Los grupos se rehacen por geografía con
+  tamaños fijos (`fixedGroups`): los clubes del centro de Gales pasan de una a otra cuando hace falta.
+- **Liga FUTVE**: en 2026/27, el formato de 2026 — Apertura y Clausura a una vuelta (14 clubes, 13 fechas), dos
+  **cuadrangulares** de ida y vuelta entre los 8 primeros (`draw_split`: 1.º y 2.º, cabezas; el resto, sorteado por parejas
+  de puestos) y final del torneo a partido único en casa del mejor de la fase regular (`homeBy: "regular"`); Final Absoluta
+  a partido único en casa del mejor de la tabla acumulada (si un club gana los dos torneos, no se juega). Desde 2027/28, el
+  formato aprobado el 17-11-2026 (`formats`): cuartos, semifinales y final a ida y vuelta y Final Absoluta a ida y vuelta.
+  Libertadores: campeón, subcampeón y la acumulada; Sudamericana: finalistas derrotados de cada torneo
+  (`sudRunnersUp`) y la acumulada. Baja el último de la acumulada.
+- **Liga FUTVE 2** (`VEN2`, 2026): grupo Centro Occidental (9) y Centro Oriental (8) a cuatro vueltas; repechaje (5.º
+  occidental-4.º oriental), cuartos y semifinales a ida y vuelta y final a partido único. Sube el campeón (`up.byKO`; los
+  filiales no pueden). Tabla, plantillas, colores y escudos de 365scores, estadios de es.wikipedia.
+- En todas las fases finales de liga (Liga MX, Colombia, Centroamérica, Argentina, MLS…), el mejor clasificado juega la
+  vuelta (o el partido único) en casa en todas las rondas: por la tabla, o por puesto de grupo y puntos por partido en los
+  cruces entre grupos; con la regla «seed», pasa si hay empate global.
+- `scripts/es_names.py` convierte los nombres de registro de futbolme («Daniel Pedrosa Loureiro») en nombre + primer
+  apellido («Daniel Pedrosa»), como en el resto de ligas; en el campo y en la alineación sale el primer apellido («Pedrosa»).
+  Para saber dónde acaba el nombre y empieza el primer apellido («Guillermo Andreu Cubells»: Andreu es apellido; «Luis Miguel
+  Pérez»: Luis Miguel es el nombre) usa las frecuencias de apellidos y nombres del INE (`scripts/ine_names.json`, generado
+  por `scripts/ine_names.py`); los apellidos compuestos se conservan («Gómez del Campo») y el apodo no cambia el resultado
+  en los españoles. Las partidas guardadas se ponen al día al cargarlas (`NAMES_V` en `career.js`).
+
+## Limitaciones conocidas
+
+- Venezuela: la temporada 2026/27 usa los clubes y el formato de 2026 (con Anzoátegui, que ya ha descendido en la realidad;
+  su sustituto saldrá de la final de la Liga FUTVE 2, todavía por jugar). La Copa de Gales no se juega: su plaza europea va
+  al mejor clasificado sin plaza. Las segundas divisiones de Gales y Venezuela no tienen descensos (las ligas regionales no
+  están en el juego) y 10 clubes galeses y parte de los venezolanos completan su plantilla con jugadores generados.
+- Todas las ligas comparten el calendario agosto-mayo: los play-offs galeses se juegan a finales de mayo (en la realidad,
+  entre abril y mayo).
+- Ligas de World Soccer Champs sin datos públicos fiables: San Marino, Fiyi, Tahití, Angola y RD Congo. Los clubes de países sin liga
+  siguen apareciendo como invitados en las competiciones continentales.
+- Unos 150 clubes modestos (sobre todo Federal A, Ghana, Tanzania, Grecia 2.ª, Nueva Zelanda) no tienen plantilla publicada
+  en ninguna fuente: sus jugadores se generan con nombres de su país. Lo mismo pasa con toda la **Serie D**, con parte de la
+  **National 1** (foot-national solo publica plantillas parciales) y con 32 clubes de **Step 3**.
+- En **Tercera Federación**, futbolme publica nombres y goles, pero no posiciones ni edades: la posición se estima por
+  estadísticas y la edad es aleatoria. Las medias de las ligas nuevas son estimadas.
+- Segundas divisiones nuevas: muchos clubes pequeños no tienen plantilla publicada (se generan con nombres de su país) y
+  34 clubes muy modestos (2.ª de Honduras, Tanzania, Irak, Sudáfrica y Nueva Zelanda) no tienen escudo en ninguna fuente:
+  llevan uno con sus iniciales y sus colores. En Tanzania la lista de Wikipedia es la de 2025/26 (sin los que ya han
+  subido). Para jugar con las nuevas segundas hace falta empezar una partida nueva.
+- No hay Poule Scudetto de Serie D ni descensos desde las categorías más bajas a las ligas regionales.
+- Las ligas sin división inferior en el juego no tienen descensos.
+- Parte de los jugadores no tienen fecha de nacimiento pública; se les asigna una edad estimada.
+- Las selecciones no se pueden entrenar (solo clubes); sus partidos se simulan como los de la IA. Las sedes de los
+  torneos aún sin decidir (Copa América 2028, Mundial de Clubes 2029…) quedan sin sede. La clasificación de la Copa
+  Asiática 2027 ya estaba jugada: van las 24 mejores selecciones asiáticas del juego.
+- Palmarés: unos 1.250 clubes modestos (sobre todo 5.ª española, Serie D, National 1 y segundas pequeñas) no tienen
+  ficha en FotMob y solo muestran los títulos de la partida. La Copa de Ferias no cuenta (la UEFA no la reconoce).

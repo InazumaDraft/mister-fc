@@ -1,0 +1,305 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  SAVE_KEY, refreshBaseNames, addFreeAgents, ensureAcademy, newCareer, standings, currentTable, nextUserFixture, advanceUntilEvent, fixLineup, simulateFixture, createLiveMatch,
+  playUserDay, startNextSeason, sameDayFixtures, leaguePos,
+} from './game/career'
+import { simulateToEnd, matchResult } from './game/engine'
+import { removeItem, setItem, getItem } from './lib/storage'
+import { idbGet, idbSet, idbDel, packState, unpackState } from './lib/save'
+import { exportSaveBlob, downloadBlob, saveFileName, readSaveFile } from './lib/backup'
+import { ensureFacilities } from './game/facilities'
+import { ensureNations } from './game/world/nations'
+import { addMissingSeasonComps, upgradeSeasonCups } from './game/world/season'
+import { LEAGUES, CLUB_BASE, PLAYER_COUNT } from './game/world/data'
+
+const Ctx = createContext(null)
+
+// Pone al día una partida guardada (de esta versión o de una anterior): así las actualizaciones del juego no rompen
+// las partidas de nadie
+function prepareSave(raw) {
+  const s = unpackState(raw)
+  if (!s || s.v !== 2) return null
+  s.gameOver = null // ya no hay destituciones: las partidas en las que te habían echado siguen adelante
+  try { refreshBaseNames(s) } catch { /* si algo falla, la partida se carga igual con los nombres guardados */ }
+  try { addFreeAgents(s) } catch { /* sin agentes libres nuevos: la partida se carga igual */ }
+  try { ensureFacilities(s); ensureAcademy(s) } catch (e) { console.warn('Instalaciones', e) }
+  try { ensureNations(s); addMissingSeasonComps(s) } catch (e) { console.warn('Selecciones y copas', e) }
+  try { upgradeSeasonCups(s) } catch (e) { console.warn('Formato de las copas', e) }
+  return s
+}
+async function loadSave() {
+  try {
+    removeItem('misterfc:career:v1') // partidas antiguas (solo LaLiga): incompatibles
+    const raw = await idbGet(SAVE_KEY)
+    if (!raw) return null
+    return prepareSave(raw)
+  } catch { return null }
+}
+// La primera vez que se guarda, se pide al navegador que no borre los datos del juego si le falta espacio
+function askPersistence() {
+  try {
+    if (getItem('misterfc:persist')) return
+    setItem('misterfc:persist', '1')
+    navigator.storage?.persist?.().catch(() => {})
+  } catch { /* navegador sin esta opción */ }
+}
+
+// ───────────── Router por hash ─────────────
+function readHash() {
+  let h = ''
+  try { h = window.location.hash.replace(/^#\/?/, '') } catch { h = '' }
+  const [path, q] = h.split('?')
+  const params = Object.fromEntries(new URLSearchParams(q || ''))
+  return { path: path || 'inicio', params }
+}
+const sameRoute = (a, b) => a.path === b.path && JSON.stringify(a.params) === JSON.stringify(b.params)
+const later = (fn, ms = 30) => new Promise((resolve) => setTimeout(() => resolve(fn()), ms))
+
+export function GameProvider({ children }) {
+  const [state, setState] = useState(null)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(null)
+  const [route, setRoute] = useState(readHash)
+  const [theme, setTheme] = useState(() => (document.documentElement.classList.contains('light') ? 'light' : 'dark'))
+  const [modal, setModal] = useState(null)
+  const [toasts, setToasts] = useState([])
+  const [live, setLive] = useState(null)
+  const saveTimer = useRef(null)
+  const stateRef = useRef(state)
+
+  useEffect(() => {
+    let alive = true
+    loadSave().then((s) => {
+      if (!alive) return
+      if (s) { stateRef.current = s; setState({ ...s }) }
+      setLoaded(true)
+    })
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    const onHash = () => { const r = readHash(); setRoute((cur) => (sameRoute(cur, r) ? cur : r)) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  const pendingSave = useRef(undefined) // undefined = nada pendiente; null = borrar; objeto = estado a guardar
+  const writeSave = useCallback((s) => {
+    try {
+      if (s) { idbSet(SAVE_KEY, packState(s)).then((ok) => { if (ok) askPersistence() }) } else idbDel(SAVE_KEY)
+    } catch (e) { console.warn('No se pudo guardar', e) }
+  }, [])
+  // Guarda ya (y espera a que esté escrito): antes de recargar para pasar a una versión nueva
+  const saveNow = useCallback(async () => {
+    clearTimeout(saveTimer.current)
+    const pending = pendingSave.current
+    pendingSave.current = undefined
+    const s = pending !== undefined ? pending : stateRef.current
+    if (pending === undefined && !s) return
+    try {
+      if (s) await idbSet(SAVE_KEY, packState(s))
+      else await idbDel(SAVE_KEY)
+    } catch (e) { console.warn('No se pudo guardar', e) }
+  }, [])
+  const persist = useCallback((s, delay = 2500) => {
+    clearTimeout(saveTimer.current)
+    pendingSave.current = s
+    // guardar cuando el navegador esté libre (empaquetar el mundo completo lleva unos cientos de ms)
+    const run = () => { if (pendingSave.current === s) { pendingSave.current = undefined; writeSave(s) } }
+    saveTimer.current = setTimeout(() => {
+      if (typeof window !== 'undefined' && window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 4000 })
+      else run()
+    }, delay)
+  }, [writeSave])
+  // Si la pestaña se oculta o se cierra con un guardado pendiente, se escribe en el acto
+  useEffect(() => {
+    const flush = () => {
+      if (pendingSave.current === undefined) return
+      clearTimeout(saveTimer.current)
+      const s = pendingSave.current
+      pendingSave.current = undefined
+      writeSave(s)
+    }
+    const onVis = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('beforeunload', flush)
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', flush); window.removeEventListener('beforeunload', flush) }
+  }, [writeSave])
+
+  const navigate = useCallback((path, params) => {
+    const q = params ? '?' + new URLSearchParams(params).toString() : ''
+    const next = { path: path || 'inicio', params: params ? Object.fromEntries(new URLSearchParams(params)) : {} }
+    setRoute((cur) => (sameRoute(cur, next) ? cur : next))
+    try { if (window.location.hash !== '#/' + path + q) window.location.hash = '/' + path + q } catch { /* entorno sin hash */ }
+    try { window.scrollTo({ top: 0 }); document.getElementById('app-scroll')?.scrollTo({ top: 0 }) } catch { /* nada */ }
+  }, [])
+
+  const toast = useCallback((text, kind = 'info') => {
+    const id = Math.random().toString(36).slice(2)
+    setToasts((t) => [...t, { id, text, kind }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
+  }, [])
+
+  // Las mutaciones se aplican sobre el estado actual (sin clonar decenas de miles de jugadores en cada acción);
+  // React recibe una copia superficial para volver a renderizar. Devuelve el resultado de fn.
+  const actSync = useCallback((fn) => {
+    const cur = stateRef.current
+    if (!cur) return undefined
+    const out = fn(cur)
+    const next = { ...cur }
+    stateRef.current = next
+    setState(next)
+    persist(next)
+    return out
+  }, [persist])
+  const act = actSync
+
+  const startCareer = useCallback(async (opts) => {
+    setBusy(`Creando el mundo: ${LEAGUES.length} ligas, ${Object.values(CLUB_BASE).filter((c) => c.league).length.toLocaleString('es-ES')} clubes y ${PLAYER_COUNT.toLocaleString('es-ES')} jugadores…`)
+    const s = await later(() => newCareer(opts), 60)
+    stateRef.current = s
+    setState({ ...s })
+    persist(s, 200)
+    setBusy(null)
+    navigate('inicio')
+  }, [navigate, persist])
+
+  const deleteCareer = useCallback(() => {
+    setState(null)
+    stateRef.current = null
+    persist(null, 10)
+    setLive(null)
+    setModal(null)
+    navigate('nueva')
+  }, [navigate, persist])
+
+  // Copia de seguridad: descarga la partida en un archivo .mfc / carga una partida desde un archivo
+  const exportCareer = useCallback(async () => {
+    const st = stateRef.current
+    if (!st) return false
+    setBusy('Preparando la copia de seguridad de tu partida…')
+    try {
+      const blob = await later(() => exportSaveBlob(st), 60)
+      const name = saveFileName(st)
+      downloadBlob(blob, name)
+      toast(`Copia descargada: ${name} (${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB)`, 'success')
+      return true
+    } catch (e) {
+      toast(`No se ha podido crear la copia: ${e?.message || e}`, 'error')
+      return false
+    } finally { setBusy(null) }
+  }, [toast])
+  const importCareer = useCallback(async (file) => {
+    if (!file) return false
+    setBusy('Cargando la partida del archivo…')
+    try {
+      const raw = await readSaveFile(file)
+      const s = await later(() => prepareSave(raw), 60)
+      if (!s) throw new Error('la partida no es compatible con esta versión')
+      clearTimeout(saveTimer.current)
+      pendingSave.current = undefined
+      stateRef.current = s
+      setState({ ...s })
+      setLive(null)
+      setModal(null)
+      await idbSet(SAVE_KEY, packState(s))
+      navigate('inicio')
+      toast(`Partida cargada: ${s.clubs[s.clubId]?.name || ''} · ${s.date.split('-').reverse().join('/')}`, 'success')
+      return true
+    } catch (e) {
+      toast(`No se ha podido cargar la partida: ${e?.message || e}`, 'error')
+      return false
+    } finally { setBusy(null) }
+  }, [navigate, toast])
+
+  const toggleTheme = useCallback(() => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.classList.toggle('light', next === 'light')
+    setItem('misterfc:theme', next)
+    setTheme(next)
+  }, [theme])
+
+  // ───── Flujo de partido ─────
+  const continueGame = useCallback(async () => {
+    let st = stateRef.current
+    if (!st || busy) return
+    if (st.seasonOver) { navigate('temporada'); return }
+    const f0 = nextUserFixture(st)
+    if (!f0 || st.date < f0.date) {
+      setBusy('Simulando la jornada en todo el mundo…')
+      await later(() => actSync((s) => advanceUntilEvent(s)))
+      setBusy(null)
+    }
+    st = stateRef.current
+    if (st.seasonOver) { navigate('temporada'); return }
+    const f = nextUserFixture(st)
+    if (f && f.date === st.date) setModal({ type: 'prematch', fixtureId: f.id })
+  }, [actSync, navigate, busy])
+
+  const kickOff = useCallback((mode) => {
+    const changes = actSync((s) => fixLineup(s))
+    if (changes && changes.length) toast(`Alineación corregida: ${changes.join(', ')}`, 'warn')
+    const st = stateRef.current
+    const f = nextUserFixture(st)
+    if (!f) return
+    const others = {}
+    for (const o of sameDayFixtures(st, f)) others[o.id] = simulateFixture(st, o)
+    const m = createLiveMatch(st, f)
+    setModal(null)
+    if (mode === 'sim') {
+      m.sides[m.userSide].auto = true
+      simulateToEnd(m)
+      const res = matchResult(m)
+      res.attendance = m.attendance
+      actSync((s) => playUserDay(s, f.id, res, others))
+      setModal({ type: 'report', fixtureId: f.id, fresh: true })
+      return
+    }
+    setLive({ m, fixtureId: f.id, others, startedAt: Date.now() })
+    navigate('partido')
+  }, [actSync, navigate, toast])
+
+  const finishLive = useCallback(() => {
+    if (!live) return
+    const { m, others, fixtureId } = live
+    if (!m.finished) { m.sides[m.userSide].auto = true; simulateToEnd(m) }
+    const res = matchResult(m)
+    res.attendance = m.attendance
+    actSync((s) => playUserDay(s, fixtureId, res, others))
+    setLive(null)
+    const st = stateRef.current
+    const f = st.fixtures.find((x) => x.id === fixtureId)
+    navigate('inicio')
+    // tras el partido: resultados de la jornada de su competición (el informe se abre en la pestaña «Jornada»;
+    // al cerrarlo, si la temporada ha terminado, se pasa al resumen de la temporada)
+    if (f?.r) setModal({ type: 'report', fixtureId, fresh: true })
+    else if (st.seasonOver) navigate('temporada')
+  }, [live, actSync, navigate])
+
+  const nextSeason = useCallback(async () => {
+    setBusy('Preparando la nueva temporada: ascensos, descensos y sorteos continentales…')
+    await later(() => actSync((s) => startNextSeason(s)), 60)
+    setBusy(null)
+    navigate('inicio')
+  }, [actSync, navigate])
+
+  const derived = useMemo(() => {
+    if (!state) return null
+    return {
+      table: standings(state),
+      current: currentTable(state),
+      next: nextUserFixture(state),
+      posOf: (id) => leaguePos(state, id),
+    }
+  }, [state])
+
+  const value = {
+    state, loaded, busy, act, actSync, startCareer, deleteCareer, route, navigate, theme, toggleTheme,
+    modal, setModal, openPlayer: (pid) => setModal({ type: 'player', pid }), toast, toasts,
+    continueGame, kickOff, live, setLive, finishLive, derived, nextSeason, saveNow, exportCareer, importCareer,
+  }
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export const useGame = () => useContext(Ctx)

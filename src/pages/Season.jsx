@@ -1,0 +1,165 @@
+import { useGame } from '../store'
+import { PageTitle, Card, Crest, Button, cx, TrophyIcon, Flag } from '../components/ui'
+import { StandingHead, StandingRow, ZoneLegend } from '../components/widgets'
+import { leaders, avgRating, compLeaders, objectiveInfo, compName, LEAGUE_BY_ID, seasonLabel, isGroupLeague, chooseNextClub, COUNTRIES } from '../game/career'
+import { SeasonAwards } from '../components/Awards'
+import { ratingValue } from '../game/world/squads'
+import { leagueZones, groupIndexOf } from '../game/world/season'
+
+export default function Season() {
+  const { state, derived, nextSeason, setModal, openPlayer, navigate, continueGame, busy, actSync } = useGame()
+  const table = derived.table
+  const c = state.clubs[state.clubId]
+  const lid = c.league
+  const lc = state.comps[lid]
+  const gi = isGroupLeague(state, lid) ? groupIndexOf(state, state.comps[lid], c.id) : -1
+  const zones = gi >= 0 ? leagueZones(state, lid, gi) : leagueZones(state, lid)
+  const groupName = gi >= 0 ? state.comps[lid].stages.find((s) => s.type === 'rr').groups[gi]?.name : null
+  const row = table.find((r) => r.id === c.id) || { pos: '—', pts: 0 }
+  const last = state.seasonOver ? state.history[state.history.length - 1] : null
+  const topR = compLeaders(state, lid, 'goals', 1)[0]
+  const asR = compLeaders(state, lid, 'assists', 1)[0]
+  const zam = leaders(state, 'zamora', 1)[0]
+  const best = leaders(state, 'rating', 1)[0]
+  const obj = objectiveInfo(state, c.id)
+  const season = seasonLabel(state.seasonYear)
+  const champ = lc?.champion ?? table[0]?.id
+  const champRow = table.find((r) => r.id === champ)
+  const myConts = state.compOrder.filter((id) => ['cont', 'cup', 'super', 'intl'].includes(state.comps[id].kind) && state.fixtures.some((f) => f.comp === id && (f.h === c.id || f.a === c.id)))
+  const reached = (id) => {
+    const comp = state.comps[id]
+    if (comp.champion === c.id) return 'Campeón'
+    const fs = state.fixtures.filter((f) => f.comp === id && (f.h === c.id || f.a === c.id)).sort((a, b) => (a.date < b.date ? 1 : -1))
+    const f = fs[0]
+    if (!f) return '—'
+    const s = comp.stages[f.stage]
+    return f.round != null ? s.rounds[f.round]?.name : s.name
+  }
+  const move = last?.move ? (last.move === 'up' ? 'Ascenso' : 'Descenso') : null
+  const aw = state.seasonOver ? (state.awards || []).find((a) => a.season === season) : null
+  const offers = state.seasonOver ? (state.jobOffers || []).filter((id) => state.clubs[id]) : []
+  const next = state.nextClub && state.clubs[state.nextClub] ? state.clubs[state.nextClub] : null
+  const pickClub = (id) => actSync((s) => chooseNextClub(s, id))
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 pb-8">
+      <PageTitle sub={state.seasonOver ? 'Temporada finalizada' : `En juego · ${lc?.name}`}>Temporada {season}</PageTitle>
+      {!state.seasonOver && !derived.next && (
+        <div className="mb-5 rounded-3xl border border-accent/30 bg-accent/[0.06] px-5 py-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-text-body flex-1 min-w-[220px]">Has terminado tus partidos, pero el resto de competiciones sigue en juego (finales, play-offs…). Al acabar todas se cerrará la temporada.</p>
+          <Button disabled={!!busy} onClick={continueGame}>Simular hasta el final</Button>
+        </div>
+      )}
+      {state.seasonOver && champ != null && (
+        <div className="rounded-2xl border border-accent-gold/30 overflow-hidden mb-6" style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.12), rgba(15,23,42,0) 60%)' }}>
+          <div className="p-6 flex flex-col md:flex-row items-center gap-6">
+            <div className="relative"><Crest id={champ} className="w-28 h-28" /><TrophyIcon className="w-10 h-10 text-accent-gold absolute -bottom-2 -right-3" /></div>
+            <div className="text-center md:text-left flex-1">
+              <div className="text-xs text-accent-gold font-semibold">{groupName ? `Campeón del ${groupName} · ${lc?.name}` : `Campeón de ${lc?.name}`}</div>
+              <div className="font-heading text-4xl font-extrabold text-text-primary">{state.clubs[champ]?.name}</div>
+              {champRow && <div className="text-sm text-text-muted">{champRow.pts} puntos · {champRow.g} victorias · {champRow.gf} goles a favor</div>}
+            </div>
+            <div className="text-center rounded-xl bg-surface-800 border border-border-strong px-6 py-4">
+              <div className="text-[11px] text-text-muted">Tu temporada</div>
+              <div className="font-heading text-4xl font-bold text-text-primary">{row.pos}.º</div>
+              <div className={cx('text-xs font-semibold', last?.met ? 'text-accent-green' : 'text-accent-red')}>{last?.met ? 'Objetivo cumplido' : 'Objetivo no cumplido'} · {last?.objLabel || obj.short}</div>
+              {move && <div className={cx('text-xs font-bold mt-1', move === 'Ascenso' ? 'text-accent-green' : 'text-accent-red')}>{move} · {(state.pendingMoves || []).find((m) => m.club === c.id) ? LEAGUE_BY_ID[(state.pendingMoves || []).find((m) => m.club === c.id).to]?.name : ''}</div>}
+            </div>
+          </div>
+          {last?.titles?.length > 0 && <div className="px-6 pb-2 text-sm text-accent-gold font-semibold text-center md:text-left">Títulos: {last.titles.join(' · ')}</div>}
+          <div className="px-6 pb-6 flex flex-wrap gap-3 justify-center md:justify-end">
+            <Button variant="secondary" onClick={() => navigate('competiciones/mundo')}>Ver campeones del mundo</Button>
+            <Button size="lg" variant="amber" onClick={nextSeason} data-testid="comenzar-temporada">{next ? `Empezar en el ${next.name}` : `Comenzar temporada ${seasonLabel(state.seasonYear + 1)}`}</Button>
+          </div>
+        </div>
+      )}
+      {state.seasonOver && (
+        <div data-testid="ofertas-trabajo" className="mb-6 rounded-3xl border border-border-default bg-surface-800 overflow-hidden">
+          <div className="px-5 pt-4 pb-3 border-b border-border-default">
+            <div className="font-heading text-base font-bold text-text-primary">¿Sigues en el {c.name} o cambias de club?</div>
+            <div className="text-xs text-text-muted mt-0.5">{offers.length ? 'Estas son las ofertas que te han llegado para la próxima temporada. Elige una o quédate.' : 'Esta vez no te ha llegado ninguna oferta: seguirás en tu club.'}</div>
+          </div>
+          <ul className="divide-y divide-border-default">
+            <li>
+              <button type="button" onClick={() => pickClub(null)} data-testid="seguir" className={cx('w-full px-5 py-3 flex items-center gap-3 text-left', !next ? 'bg-accent/[0.08]' : 'hover:bg-surface-700/40')}>
+                <Crest id={c.id} className="w-9 h-9" />
+                <span className="flex-1 min-w-0"><span className="block font-semibold text-text-primary truncate">Seguir en el {c.name}</span><span className="block text-[11px] text-text-muted truncate">{LEAGUE_BY_ID[(state.pendingMoves || []).find((m) => m.club === c.id)?.to || c.league]?.name}</span></span>
+                <span className={cx('w-5 h-5 rounded-full border-2 shrink-0', !next ? 'border-accent bg-accent' : 'border-border-strong')} />
+              </button>
+            </li>
+            {offers.map((id) => {
+              const o = state.clubs[id]
+              const mv = (state.pendingMoves || []).find((m) => m.club === id)
+              const lg = LEAGUE_BY_ID[mv?.to || o.league]
+              const sel = next?.id === id
+              return (
+                <li key={id}>
+                  <button type="button" onClick={() => pickClub(id)} data-testid="oferta" className={cx('w-full px-5 py-3 flex items-center gap-3 text-left', sel ? 'bg-accent/[0.08]' : 'hover:bg-surface-700/40')}>
+                    <Crest id={id} className="w-9 h-9" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-semibold text-text-primary truncate">{o.name}</span>
+                      <span className="flex items-center gap-1.5 text-[11px] text-text-muted min-w-0"><Flag code={COUNTRIES[o.country]?.flag} /><span className="truncate">{lg?.name}{mv ? (mv.kind === 'up' ? ' · recién ascendido' : ' · recién descendido') : ''} · nivel {Math.round(ratingValue(state, id))}</span></span>
+                    </span>
+                    <span className={cx('w-5 h-5 rounded-full border-2 shrink-0', sel ? 'border-accent bg-accent' : 'border-border-strong')} />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {next && <div className="px-5 py-2.5 border-t border-border-default text-[12px] text-accent-gold">Al empezar la temporada {seasonLabel(state.seasonYear + 1)} dejarás el {c.name} y entrenarás al {next.name}.</div>}
+        </div>
+      )}
+      {aw && (
+        <div className="mb-6">
+          <h3 className="font-heading text-lg font-bold text-text-primary mb-3">Premios de la temporada</h3>
+          <SeasonAwards aw={aw} />
+        </div>
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 self-start">
+          {[['Máximo goleador', topR?.p, topR && [topR.g, 'goles']], ['Máximo asistente', asR?.p, asR && [asR.a, 'asistencias']], ['Portero menos goleado', zam, zam && [(zam.stats.ga / zam.stats.apps).toFixed(2).replace('.', ','), 'goles/partido']], ['Mejor jugador (nota)', best, best && [avgRating(best).toFixed(2).replace('.', ','), 'de media']]].map(([t, p, v]) => (
+            <Card key={t} title={t}>
+              {p ? (
+                <button type="button" onClick={() => openPlayer(p.id)} className="flex items-center gap-3 text-left w-full">
+                  <Crest id={p.club} className="w-10 h-10 shrink-0" />
+                  <div className="min-w-0 flex-1"><div className="flex items-center gap-2 min-w-0"><Flag code={p.flag} /><span className="font-semibold text-text-primary truncate">{p.name}</span></div><div className="text-xs text-text-muted truncate">{state.clubs[p.club]?.name || 'Sin equipo'}</div></div>
+                  <div className="shrink-0 text-right leading-tight"><div className="font-heading text-2xl font-bold text-accent-gold tabular-nums">{v[0]}</div><div className="text-[11px] text-text-muted">{v[1]}</div></div>
+                </button>
+              ) : <div className="text-sm text-text-muted">Aún sin datos.</div>}
+            </Card>
+          ))}
+          <Card title="Tu balance" className="sm:col-span-2">
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div><div className="font-heading text-2xl font-bold text-accent-green">{state.record.w}</div><div className="text-[11px] text-text-muted">Victorias</div></div>
+              <div><div className="font-heading text-2xl font-bold text-text-secondary">{state.record.d}</div><div className="text-[11px] text-text-muted">Empates</div></div>
+              <div><div className="font-heading text-2xl font-bold text-accent-red">{state.record.l}</div><div className="text-[11px] text-text-muted">Derrotas</div></div>
+            </div>
+            {myConts.length > 0 && (
+              <div className="mt-4 border-t border-border-default pt-3 space-y-1.5">
+                {myConts.map((id) => <div key={id} className="flex items-center justify-between text-sm"><span className="text-text-body">{compName(state, id)}</span><span className="font-semibold text-text-primary">{reached(id)}</span></div>)}
+              </div>
+            )}
+          </Card>
+          {state.history.length > 0 && (
+            <Card title="Historial de temporadas" className="sm:col-span-2" flush>
+              <ul className="divide-y divide-border-default">
+                {state.history.map((h) => (
+                  <li key={h.season} className="px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="font-heading font-bold text-text-primary w-16">{h.season}</span>
+                    <span className="text-text-body flex-1 min-w-0">{LEAGUE_BY_ID[h.league]?.short || ''} · {h.pos}.º · {h.pts} pts · <span className={h.met ? 'text-accent-green' : 'text-accent-red'}>{h.met ? 'objetivo cumplido' : 'objetivo no cumplido'}</span>{h.move ? <span className={h.move === 'up' ? 'text-accent-green' : 'text-accent-red'}> · {h.move === 'up' ? 'ascenso' : 'descenso'}</span> : null}{h.titles?.length ? <span className="text-accent-gold"> · {h.titles.join(', ')}</span> : null}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-text-muted">Campeón <Crest id={h.champion} className="w-5 h-5" /></span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+        <Card title={`Clasificación · ${lc?.short || ''}${groupName ? ` · ${groupName}` : ''}`} flush>
+          <StandingHead />
+          {table.map((r) => <StandingRow key={r.id} row={r} zones={zones} rows={table} isUser={r.id === state.clubId} onClick={() => setModal({ type: 'club', clubId: r.id })} />)}
+          <div className="px-4 py-3 border-t border-border-default"><ZoneLegend zones={zones} /></div>
+        </Card>
+      </div>
+    </div>
+  )
+}

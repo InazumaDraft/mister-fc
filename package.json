@@ -1,0 +1,33 @@
+{
+  "name": "mister-fc",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "build:standalone": "vite build --config vite.standalone.config.js && node scripts/inject_data.mjs && cp build/standalone/index.html ../index.html",
+    "assets": "node scripts/build_assets.mjs",
+    "build:web": "node scripts/build_web.mjs",
+    "deploy": "node scripts/deploy_pages.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/manrope": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^4.7.0",
+    "compression": "^1.8.2",
+    "fflate": "^0.8.3",
+    "flag-icons": "^7.6.0",
+    "sharp": "^0.35.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^6.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
