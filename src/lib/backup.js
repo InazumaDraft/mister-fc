@@ -13,7 +13,9 @@ export function saveFileName(st) {
 }
 
 export function exportSaveBlob(st) {
-  const json = JSON.stringify({ format: 'misterfc-save', v: 1, build: BUILD, saved: new Date().toISOString(), date: st.date, club: st.clubs?.[st.clubId]?.name, value: packState(st) })
+  // las columnas de números (Int8Array, Float64Array…) se escriben como listas normales
+  const json = JSON.stringify({ format: 'misterfc-save', v: 1, build: BUILD, saved: new Date().toISOString(), date: st.date, club: st.clubs?.[st.clubId]?.name, value: packState(st) },
+    (k, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v))
   return new Blob([gzipSync(strToU8(json), { level: 6 })], { type: 'application/octet-stream' })
 }
 

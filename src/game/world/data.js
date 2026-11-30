@@ -51,6 +51,19 @@ export function basePlayersOf(clubId) {
 }
 export const PLAYER_COUNT = world.players.length
 
+// Con una partida en marcha, las filas base de los 100.000 jugadores ya no hacen falta (la partida tiene los suyos): se
+// sueltan para que el navegador recupere esa memoria (en iPhone, Safari cierra la página si gasta demasiada). Para
+// volver a la pantalla de «Nueva partida» se recarga la página.
+let released = false
+export function releaseBasePlayers() {
+  if (released) return
+  released = true
+  world.players = []
+  byClub = null
+  rowById = null
+}
+export const basePlayersReleased = () => released
+
 // Nombre, nombre corto y club de origen de cada jugador de la base (para poner al día partidas guardadas)
 let rowById = null
 export function baseInfoOf(id) {

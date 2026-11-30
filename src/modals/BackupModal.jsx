@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGame } from '../store'
 import { Modal, ModalHeader, Button, cx } from '../components/ui'
+import { getDiag, onDiag, clearDiag, diagReport } from '../lib/diag'
 
 export function SaveFilePicker({ children, onFile, className }) {
   const ref = useRef(null)
@@ -54,6 +55,7 @@ export default function BackupModal({ onClose }) {
           {persisted === false && <button type="button" onClick={protect} className="text-accent underline text-[12px]">Pedir al navegador que no lo borre</button>}
           {usage?.usage > 0 && <div className="flex items-center justify-between gap-2"><span className="text-text-muted">Espacio que ocupa el juego</span><span className="text-text-secondary">{Math.round(usage.usage / 1e6)} MB</span></div>}
         </div>
+        <DiagBox />
         <ul className="text-[11.5px] text-text-muted leading-relaxed list-disc pl-4 space-y-1">
           <li>En iPhone o iPad, añade el juego a la pantalla de inicio (Compartir → «Añadir a pantalla de inicio») y juega desde ese icono: Safari borra los datos de las webs que no se abren en una semana.</li>
           <li>No juegues en modo incógnito o privado: al cerrarlo se pierde la partida.</li>
@@ -61,5 +63,34 @@ export default function BackupModal({ onClose }) {
         </ul>
       </div>
     </Modal>
+  )
+}
+
+// Informe para el creador: errores y cierres de golpe registrados en este aparato, listo para copiar y enviar
+function DiagBox() {
+  const [log, setLog] = useState(getDiag())
+  const [msg, setMsg] = useState('')
+  useEffect(() => onDiag((l) => setLog([...l])), [])
+  const crashes = log.filter((e) => e.kind === 'cierre').length
+  const errors = log.length - crashes
+  const copy = async () => {
+    const txt = await diagReport()
+    try { await navigator.clipboard.writeText(txt); setMsg('Informe copiado: pégalo en un mensaje para el creador del juego.') } catch {
+      try { window.prompt('Copia este informe:', txt) } catch { /* nada */ }
+    }
+  }
+  return (
+    <div className="rounded-2xl border border-border-default px-4 py-3 text-[12px]" data-testid="diag-box">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-text-primary">¿Algo no funciona bien?</span>
+        <span className="text-text-muted">{log.length ? `${errors} error${errors === 1 ? '' : 'es'} · ${crashes} cierre${crashes === 1 ? '' : 's'}` : 'Sin errores'}</span>
+      </div>
+      <p className="text-text-muted mt-1 leading-snug">Copia el informe (aparato, navegador y últimos errores) y mándaselo al creador del juego junto con lo que pasó.</p>
+      <div className="mt-2 flex gap-2">
+        <Button size="sm" variant="secondary" onClick={copy} data-testid="diag-copy">Copiar informe</Button>
+        {log.length > 0 && <Button size="sm" variant="ghost" onClick={() => { clearDiag(); setMsg('') }}>Borrar</Button>}
+      </div>
+      {msg && <div className="mt-2 text-accent-green">{msg}</div>}
+    </div>
   )
 }

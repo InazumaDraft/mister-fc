@@ -6,7 +6,7 @@ import {
 } from './constants'
 import { simulateMatch, matchResult, createMatch, expectedGoals } from './engine'
 import { addDays, ageAt, chance, clamp, daysBetween, money, rand, randInt, pick, windowAt, nextWindow, fmtDateLong, weightedPick, injuryLeft, spanText } from './utils'
-import { COUNTRIES, LEAGUES, LEAGUE_BY_ID, CLUB_BASE, basePlayers, LEAGUES_BY_COUNTRY, baseInfoOf, baseFreeAgents, FREE_AGENTS_V } from './world/data'
+import { COUNTRIES, LEAGUES, LEAGUE_BY_ID, CLUB_BASE, basePlayers, LEAGUES_BY_COUNTRY, baseInfoOf, baseFreeAgents, FREE_AGENTS_V, basePlayersReleased } from './world/data'
 import {
   buildSeason, progressComps, finalTable, seasonOrder, leagueZones, computeMoves, applyMoves, computeEntrants, initCoefficients,
   coefCurrent, contMatchCoef, HOOKS, CONT, seasonLabel, lowerLeague, upperLeague, groupRanked, groupRows, groupIndexOf, canPromote, seasonSnapshot,
@@ -1442,20 +1442,13 @@ export function searchPlayers(st, { q = '', pos = '', group = '', league = '', c
     if (country && (!c || c.country !== country)) continue
     if (conf && (!c || c.conf !== conf)) continue
     if (needle && !p.name.toLowerCase().includes(needle) && !(c && c.name.toLowerCase().includes(needle))) continue
+    if (maxPrice && userPrice(st, p.id) > maxPrice) continue
     out.push(p)
   }
   const key = sort === 'value' ? (p) => -p.value : sort === 'age' ? (p) => p.age : sort === 'pot' ? (p) => -(p.scouted || p.club === st.clubId ? p.pot[1] : 0) : (p) => -p.ovr
   if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'es'))
   else out.sort((a, b) => key(a) - key(b) || b.ovr - a.ovr)
-  if (!maxPrice) return { total: out.length, list: out.slice(0, limit) }
-  const list = []
-  let checked = 0
-  for (const p of out) {
-    if (checked++ > 4000) break
-    if (p.value > maxPrice * 1.2) continue
-    if (userPrice(st, p.id) <= maxPrice) list.push(p)
-  }
-  return { total: list.length, list: list.slice(0, limit), partial: checked > 4000 }
+  return { total: out.length, list: out.slice(0, limit) }
 }
 
 // Ofertas de clubes de la IA por jugadores del usuario
@@ -1762,7 +1755,7 @@ export const NAMES_V = 3
 // Partidas guardadas con nombres anteriores («Daniel Pedrosa Loureiro», apodos en el campo…): se toman los de la base.
 // Solo jugadores que vienen de futbolme (los nombres no cambian durante la partida, así que es seguro).
 export function refreshBaseNames(st) {
-  if ((st.namesV || 0) >= NAMES_V) return 0
+  if ((st.namesV || 0) >= NAMES_V || basePlayersReleased()) return 0 // sin la base cargada: se hará la próxima vez que se abra
   let n = 0
   for (const p of Object.values(st.players)) {
     const b = baseInfoOf(p.id)

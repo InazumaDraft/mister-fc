@@ -141,6 +141,16 @@
   ::selection { background: var(--accent); color: var(--on-accent); }
 }
 
+/* ───────────── Móviles (sobre todo iPhone) ───────────── */
+/* sin zoom al tocar dos veces rápido un botón (pellizcar para ampliar sigue funcionando) y sin destello gris al tocar */
+html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Safari de iPhone amplía la página al escribir en un campo con letra de menos de 16 px y no vuelve: en iOS, 16 px */
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select { font-size: max(16px, 1em) !important; }
+}
+/* ventanas: como mucho el 92 % de la pantalla visible (dvh: sin contar las barras de Safari) */
+.sheet-max { max-height: 92vh; max-height: 92dvh; }
+
 /* ───────────── Notas (media) ───────────── */
 .rt {
   background: color-mix(in oklab, var(--rt) 17%, transparent);

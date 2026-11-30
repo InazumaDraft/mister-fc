@@ -132,7 +132,7 @@ export function TopBar() {
   const today = next && state.date >= next.date
   const windowOpen = transferWindowOpen(state)
   return (
-    <header className="sticky top-0 z-30 bg-surface-900/80 glass border-b border-border-default">
+    <header className="sticky top-0 z-30 bg-surface-900/80 glass border-b border-border-default pt-[env(safe-area-inset-top)]">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center gap-3">
         <button type="button" onClick={() => navigate('inicio')} className="lg:hidden flex items-center gap-2.5 min-w-0" aria-label="Inicio">
           <Crest id={club.id} className="w-8 h-8" />
@@ -239,7 +239,7 @@ export function MoreSheet({ onClose }) {
             </button>
           ))}
           <button type="button" onClick={() => { onClose(); setModal({ type: 'inbox' }) }} className="rounded-2xl border border-border-default bg-surface-700/50 py-3 flex flex-col items-center gap-1.5 text-xs font-semibold text-text-body"><InboxIcon className="w-5 h-5 text-text-secondary" />Bandeja</button>
-          <button type="button" onClick={() => { onClose(); setModal({ type: 'backup' }) }} className="col-span-3 rounded-2xl border border-border-default bg-surface-700/50 py-3 text-xs font-semibold text-text-body" data-testid="more-backup">Copia de seguridad de la partida</button>
+          <button type="button" onClick={() => { onClose(); setModal({ type: 'backup' }) }} className="col-span-3 rounded-2xl border border-border-default bg-surface-700/50 py-3 text-xs font-semibold text-text-body" data-testid="more-backup">Copia de seguridad y ayuda</button>
           <button type="button" onClick={() => { onClose(); setModal({ type: 'confirmReset' }) }} className="col-span-3 rounded-2xl border border-border-default bg-surface-700/50 py-3 text-xs font-semibold text-accent-red">Nueva partida…{state ? '' : ''}</button>
         </div>
       </div>

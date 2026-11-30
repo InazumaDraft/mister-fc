@@ -42,8 +42,17 @@ que no cambia nunca. El repositorio tiene dos ramas:
 - **`gh-pages`**: la web compilada. La sube `npm run deploy` (`scripts/deploy_pages.mjs`): compila `build/web` con
   `scripts/build_web.mjs` y la publica como un único commit que sustituye al anterior, así el repositorio no crece con
   cada versión.
-  - `build/web` lleva el `index.html` autocontenido, `version.json`, el manifiesto con los iconos (se puede añadir a la
-    pantalla de inicio del móvil como una app) y la imagen que sale al compartir el enlace.
+  - `build/web` lleva:
+    - un `index.html` de unos 4 MB, sin los datos dentro;
+    - `data/world.bin` (los jugadores, en gzip) y `data/crests.json` (los escudos), que el juego descarga al arrancar,
+      con 4 reintentos y un aviso con «Recargar» si no hay conexión;
+    - `version.json`;
+    - el manifiesto con los iconos (se puede añadir a la pantalla de inicio del móvil como una app);
+    - la imagen que sale al compartir el enlace.
+
+    Los datos van fuera del HTML porque, con todo dentro (24 MB), Safari guarda el texto de la página en memoria toda la
+    partida: unos 85 MB más en iPhone. El `index.html` autocontenido de la carpeta raíz sigue llevándolo todo dentro
+    para jugar sin conexión.
 
 ```bash
 git push origin main                                          # el código
@@ -55,6 +64,40 @@ El token es de tipo *fine-grained* y da acceso solo a este repositorio con estos
 - **Contents**: Read and write.
 - **Pages** y **Administration**: Read and write. Solo hacen falta para activar Pages la primera vez; también se puede
   activar a mano en Settings → Pages → «Deploy from a branch» → `gh-pages` / `(root)`.
+
+**iPhone y memoria.** Safari cierra la página (y la vuelve a abrir) cuando gasta demasiada memoria; con 100.000
+jugadores el juego va justo. Medido con WebKit, el motor de Safari, el pico al empezar una partida y guardarla bajó de
+1.042 MB a unos 830 MB:
+
+- **Datos fuera del HTML**, en la versión web.
+- **Guardado por columnas** (formato v2 en `src/lib/save.js`):
+  - cada dato de los jugadores va en una lista de números (`Int8Array`, `Int16Array`, `Float64Array`…) o en un
+    diccionario de textos, en lugar de 100.000 filas;
+  - guardar crea mucha menos basura y ocupa menos (los jugadores pasan de 21 MB a 13 MB);
+  - las partidas del formato anterior se siguen cargando y al guardarse pasan solas al nuevo;
+  - la copia de seguridad escribe esas listas como listas normales.
+- **Base liberada:** al empezar o cargar una partida se sueltan las filas base de los jugadores
+  (`releaseBasePlayers`); para volver a «Nueva partida» se recarga la página.
+- **Primer guardado retrasado:** el de una partida nueva espera 2,5 s, para que no coincida con la creación del mundo.
+
+Probado: los escudos en archivos sueltos (`MFC_CRESTS=files`) gastan MÁS memoria en Safari (~950 MB frente a ~715 MB en
+reposo), así que van en `crests.json`.
+
+Además, para iPhone:
+
+- `viewport-fit=cover` con márgenes para la muesca y la barra de inicio.
+- Barra de estado opaca en la app instalada.
+- Campos de texto a 16 px en iOS, para que Safari no amplíe la página al escribir.
+- `touch-action: manipulation`, para que no haga zoom al tocar dos veces un botón.
+- Ventanas con alto en `dvh`.
+
+**Informe de errores.** `src/lib/diag.js` guarda los últimos errores y los cierres de golpe:
+
+- **Cierres de golpe:** se detectan con una marca en `sessionStorage` que solo se quita al cerrar, recargar o pasar a
+  segundo plano. Tras un cierre, el juego avisa: «El juego se cerró de golpe… Sigues desde el último guardado».
+- **Pantallas que fallan** muestran un aviso con «Volver al inicio», en lugar de quedarse en blanco (`ErrorBoundary`).
+- **Copiar el informe:** «Más → Copia de seguridad y ayuda → Copiar informe» copia el aparato, el navegador y los últimos
+  errores, para mandárselo al creador.
 
 **Las partidas de cada jugador.** Cada partida se guarda en el navegador de quien juega (IndexedDB: base de datos
 `misterfc`, clave `misterfc:career:v3`); en GitHub no se guarda ninguna. Las actualizaciones no las borran por tres
@@ -352,7 +395,12 @@ también el grupo.
 - **Cambios automáticos** en el directo (Táctica → Sustituciones, o en los datos del partido): el ayudante cambia a
   los cansados y lesionados y, si vas perdiendo, mete más ataque; la táctica sigue siendo tuya. Se recuerda.
 - **Mercado con «Ver jugadores»**: los filtros se preparan y la lista se actualiza al pulsar el botón (o Intro en el
-  buscador), que te lleva a los resultados; «Limpiar» quita todos los filtros.
+  buscador).
+  - Al pulsarlo, los filtros se recogen en una barra con lo elegido («DC», «Hasta 21 años», «Precio ≤ €1M»…) y la
+    pantalla baja a los resultados, que quedan justo debajo de la cabecera, con el número de jugadores encontrados.
+  - «Cambiar filtros» los vuelve a abrir; «Limpiar» los quita todos.
+  - El precio máximo se aplica a todos los jugadores (antes solo miraba los 4.000 mejores y con precios bajos salía
+    casi vacío).
 - **Nombres completos** en todos los resultados (goleadores de cada partido, crónicas, notas, alineaciones).
 - **Sin confianza de la directiva ni destituciones**: nadie te echa (las partidas guardadas en las que te habían
   destituido siguen adelante); el objetivo de la temporada queda como referencia.

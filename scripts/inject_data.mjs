@@ -1,11 +1,17 @@
 // Inserta los datos del «Mundo» en el index.html autocontenido (ver vite.standalone.config.js).
 //   node scripts/inject_data.mjs [build/standalone/index.html]
+// Con --external <carpeta> (versión web) los datos no van dentro del HTML: se escriben en <carpeta>/world.bin (gzip) y
+// <carpeta>/crests.json, que el juego descarga al arrancar.
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
-const file = path.resolve(root, process.argv[2] || 'build/standalone/index.html')
+const args = process.argv.slice(2)
+const ext = args.includes('--external') ? path.resolve(root, args[args.indexOf('--external') + 1]) : null
+const crestDir = args.includes('--crests-dir') ? path.resolve(root, args[args.indexOf('--crests-dir') + 1]) : null
+const file = path.resolve(root, args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--external' && args[i - 1] !== '--crests-dir') || 'build/standalone/index.html')
+if (ext) fs.mkdirSync(ext, { recursive: true })
 // world.json va comprimido (gzip + base64: ~17 MB → ~4 MB); los escudos ya son WebP comprimidos y van como JSON
 const blocks = [['mfc-world', 'src/data/world/world.json', true], ['mfc-crests', 'src/data/world/crests.json', false]]
 let html = fs.readFileSync(file, 'utf8')
@@ -25,6 +31,25 @@ for (const [id, rel, gz] of blocks) {
     obj.players = null
     obj.playerCols = cols
     txt = JSON.stringify(obj)
+  }
+  if (ext && crestDir && id === 'mfc-crests') {
+    // un archivo por escudo (las direcciones las pone vite.standalone.config.js)
+    fs.mkdirSync(crestDir, { recursive: true })
+    let n = 0, bytes = 0
+    for (const [k, src] of Object.entries(obj)) {
+      if (src[0] === '=') continue
+      const buf = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')
+      fs.writeFileSync(path.join(crestDir, `${k}.webp`), buf)
+      n++; bytes += buf.length
+    }
+    console.log(`  ${rel} → ${path.relative(root, crestDir)}/ (${n} escudos, ${(bytes / 1e6).toFixed(1)} MB)`)
+    continue
+  }
+  if (ext) {
+    const out = path.join(ext, gz ? 'world.bin' : 'crests.json')
+    fs.writeFileSync(out, gz ? zlib.gzipSync(Buffer.from(txt, 'utf8'), { level: 9 }) : txt)
+    console.log(`  ${rel} → ${path.relative(root, out)} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`)
+    continue
   }
   if (gz) {
     const b64 = zlib.gzipSync(Buffer.from(txt, 'utf8'), { level: 9 }).toString('base64')
@@ -48,4 +73,4 @@ const i = html.lastIndexOf('</body>')
 if (i < 0) throw new Error('Sin </body>')
 html = html.slice(0, i) + tags + moduleTag + '\n' + html.slice(i)
 fs.writeFileSync(file, html)
-console.log('datos insertados:', path.relative(root, file), (fs.statSync(file).size / 1e6).toFixed(1), 'MB')
+console.log(ext ? 'datos aparte:' : 'datos insertados:', path.relative(root, file), (fs.statSync(file).size / 1e6).toFixed(1), 'MB')

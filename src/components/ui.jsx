@@ -90,7 +90,7 @@ export function Crest({ id, className = 'w-8 h-8', title }) {
   )
   const src = crestSrc(id)
   if (!src) return <span className={cx('inline-block rounded-full bg-surface-600 shrink-0', className)} title={title} />
-  return <img src={src} alt={title || ''} title={title} className={cx('object-contain shrink-0', crestTone(id), className)} draggable={false} />
+  return <img src={src} alt={title || ''} title={title} className={cx('object-contain shrink-0', crestTone(id), className)} draggable={false} loading="lazy" decoding="async" />
 }
 export function Flag({ code, className = 'w-4 h-3', title }) {
   if (!code) return null
@@ -299,7 +299,7 @@ export function Modal({ open = true, onClose, children, maxWidth = 'max-w-2xl', 
   return (
     <div className={cx('fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4', !initialScroll && 'animate-fade-in')}>
       <div className="absolute inset-0 bg-overlay backdrop-blur-[2px]" onClick={onClose} />
-      <div ref={(el) => { box.current = el; if (bodyRef) bodyRef.current = el }} role="dialog" aria-modal="true" className={cx('relative w-full bg-surface-800 border border-border-strong rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto', !initialScroll && 'animate-slide-up', maxWidth, className)}>
+      <div ref={(el) => { box.current = el; if (bodyRef) bodyRef.current = el }} role="dialog" aria-modal="true" className={cx('relative w-full bg-surface-800 border border-border-strong rounded-t-3xl sm:rounded-3xl shadow-2xl sheet-max overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:pb-0', !initialScroll && 'animate-slide-up', maxWidth, className)}>
         {children}
       </div>
     </div>
@@ -499,7 +499,7 @@ function PickerSheet({ title, options, value, search, onClose, onPick }) {
           </div>
         </div>
       )}
-      <div ref={listRef} role="listbox" aria-label={title} className="relative overflow-y-auto overscroll-contain min-h-0 flex-1 pb-[max(10px,env(safe-area-inset-bottom))]">
+      <div ref={listRef} role="listbox" aria-label={title} className="relative overflow-y-auto overscroll-contain min-h-0 flex-1 pb-2.5">
         {rows.length ? rows : <div className="px-4 py-8 text-center text-sm text-text-muted">Sin resultados</div>}
       </div>
     </Modal>

@@ -6,35 +6,23 @@
 // módulos virtuales que leen un <script> del HTML y scripts/inject_data.mjs inserta esos bloques en el HTML ya compilado.
 // Así la compilación necesita muy poca memoria. world.json va comprimido (gzip + base64, ~4 MB): se descomprime al
 // cargar con fflate (síncrono, sin esperar a nada); los escudos ya son WebP y van tal cual.
+import fs from 'node:fs'
+import crypto from 'node:crypto'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
 const DATA = { 'world/world.json': 'mfc-world', 'world/crests.json': 'mfc-crests' }
-function inlineData() {
-  return {
-    name: 'mfc-inline-data',
-    enforce: 'pre',
-    resolveId(src) {
-      for (const [k, id] of Object.entries(DATA)) if (src.endsWith(k)) return '\0' + id
-      return null
-    },
-    load(id) {
-      if (!id.startsWith('\0mfc-')) return null
-      const el = JSON.stringify(id.slice(1))
-      return `import { gunzipSync } from 'fflate'
-const el = document.getElementById(${el})
-let txt = el.textContent
-if (el.dataset.enc === 'gzip-base64') {
-  const bin = atob(txt.trim())
-  const u8 = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i)
-  txt = new TextDecoder().decode(gunzipSync(u8))
-}
-const data = JSON.parse(txt)
-if (data.playerCols) {
-  // jugadores guardados por columnas: se rehacen las filas (con el nombre corto deducido cuando falta)
+// Dos formas de llevar los datos (ver scripts/inject_data.mjs):
+//  · index.html autocontenido (por defecto): van dentro del HTML en bloques <script> y se leen de ahí;
+//  · versión web (MFC_DATA=fetch, scripts/build_web.mjs): van en archivos aparte (data/world.bin, data/crests.json) que
+//    el juego descarga al arrancar. El HTML queda en unos 4 MB y Safari no guarda 20 MB de texto de la página en
+//    memoria toda la partida (en iPhone, unos 85 MB menos).
+const FETCH = process.env.MFC_DATA === 'fetch'
+const FILES = { 'mfc-world': 'data/world.bin', 'mfc-crests': 'data/crests.json' }
+// jugadores guardados por columnas: se rehacen las filas (con el nombre corto deducido cuando falta)
+const ROWS = `if (data.playerCols) {
   const F = data.playerFields, C = data.playerCols, n = C[F[0]].length
   const rows = new Array(n)
   const iName = F.indexOf('name'), iShort = F.indexOf('short')
@@ -46,7 +34,58 @@ if (data.playerCols) {
   }
   data.players = rows
   delete data.playerCols
+}`
+function inlineData() {
+  return {
+    name: 'mfc-inline-data',
+    enforce: 'pre',
+    resolveId(src) {
+      for (const [k, id] of Object.entries(DATA)) if (src.endsWith(k)) return '\0' + id
+      return null
+    },
+    load(id) {
+      if (!id.startsWith('\0mfc-')) return null
+      const key = id.slice(1)
+      if (FETCH && key === 'mfc-crests' && process.env.MFC_CRESTS === 'files') {
+        // (opcional, MFC_CRESTS=files) escudos en archivos sueltos (crests/<id>.webp): el navegador solo descarga los que
+        // salen en pantalla, pero en Safari gasta MÁS memoria que llevarlos todos en crests.json (medido: ~950 MB frente
+        // a ~715 MB en reposo), así que por defecto van en crests.json. «=<id>» (filiales) se mantiene igual.
+        const all = JSON.parse(fs.readFileSync(new URL('./src/data/world/crests.json', import.meta.url), 'utf8'))
+        const out = {}
+        for (const [k, src] of Object.entries(all)) out[k] = src[0] === '=' ? src : `crests/${k}.webp?v=${crypto.createHash('md5').update(src).digest('hex').slice(0, 8)}`
+        return `export default ${JSON.stringify(out)}\n`
+      }
+      if (FETCH) {
+        const gz = key === 'mfc-world'
+        return `import { gunzipSync } from 'fflate'
+async function get(url) {
+  let err
+  for (let i = 0; i < 4; i++) {
+    try { const r = await fetch(url, { cache: 'force-cache' }); if (r.ok) return r; err = new Error('HTTP ' + r.status) } catch (e) { err = e }
+    await new Promise((res) => setTimeout(res, 800 * (i + 1)))
+  }
+  throw new Error('no se han podido descargar los datos del juego (' + ((err && err.message) || err) + '). Revisa la conexión y recarga')
 }
+const res = await get(${JSON.stringify(FILES[key])} + '?v=' + encodeURIComponent(__MFC_BUILD__))
+${gz ? `let txt = new TextDecoder().decode(gunzipSync(new Uint8Array(await res.arrayBuffer())))
+const data = JSON.parse(txt)
+txt = null
+${ROWS}` : 'const data = await res.json()'}
+export default data
+`
+      }
+      const el = JSON.stringify(key)
+      return `import { gunzipSync } from 'fflate'
+const el = document.getElementById(${el})
+let txt = el.textContent
+if (el.dataset.enc === 'gzip-base64') {
+  const bin = atob(txt.trim())
+  const u8 = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i)
+  txt = new TextDecoder().decode(gunzipSync(u8))
+}
+const data = JSON.parse(txt)
+${ROWS}
 el.remove()
 export default data
 `
@@ -61,7 +100,9 @@ export default defineConfig({
   publicDir: false,
   plugins: [inlineData(), react(), tailwindcss(), viteSingleFile({ removeViteModuleLoader: true })],
   build: {
-    outDir: 'build/standalone',
+    outDir: FETCH ? 'build/web-html' : 'build/standalone',
+    // la versión web espera a los datos con «await» en el nivel superior del módulo (Safari 15+, Chrome 89+)
+    ...(FETCH ? { target: ['es2022', 'safari15', 'chrome100', 'firefox100', 'edge100'] } : {}),
     emptyOutDir: true,
     assetsInlineLimit: () => true,
     chunkSizeWarningLimit: 100000,

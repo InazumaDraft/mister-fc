@@ -17,6 +17,17 @@ function WindowBanner() {
   )
 }
 
+// Lleva un elemento justo debajo de la cabecera fija (en el móvil se desplaza la página; en pantallas anchas, la columna)
+function scrollToEl(el) {
+  if (!el) return
+  const head = document.querySelector('header')?.getBoundingClientRect().height || 64
+  const sc = document.getElementById('app-scroll')
+  const inner = sc && sc.scrollHeight > sc.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY)
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (inner) sc.scrollTo({ top: Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - head - 8), behavior: smooth ? 'smooth' : 'auto' })
+  else window.scrollTo({ top: Math.max(0, window.scrollY + el.getBoundingClientRect().top - head - 8), behavior: smooth ? 'smooth' : 'auto' })
+}
+
 function Market() {
   const { state, openPlayer, setModal, actSync } = useGame()
   const [q, setQ] = useState('')
@@ -46,12 +57,32 @@ function Market() {
   const appliedKey = JSON.stringify(applied)
   const dirty = draftKey !== appliedKey
   const listRef = useRef(null)
+  const resRef = useRef(null)
+  const panelRef = useRef(null)
+  // Al pulsar «Ver jugadores» los filtros se recogen en una barra (con lo elegido) y se baja a la lista: así se ve
+  // enseguida el resultado, como la pantalla de resultados de World Soccer Champs. «Cambiar filtros» los vuelve a abrir.
+  const [open, setOpen] = useState(true)
   const showPlayers = (next = draft) => {
     setApplied(next)
     setLimit(50)
-    requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    setOpen(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToEl(resRef.current)))
   }
+  const editFilters = () => { setOpen(true); requestAnimationFrame(() => requestAnimationFrame(() => scrollToEl(panelRef.current))) }
   const res = useMemo(() => searchPlayers(state, { ...applied, sort, limit }), [state, appliedKey, sort, limit]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chips = [
+    applied.q && `«${applied.q}»`,
+    applied.free && FREE_AGENTS,
+    applied.conf && CONFEDERATIONS[applied.conf],
+    applied.country && COUNTRIES[applied.country]?.name,
+    applied.league && (LEAGUE_BY_ID[applied.league]?.name || applied.league),
+    applied.club > 0 && state.clubs[applied.club]?.name,
+    applied.group && GROUPS.find((g) => g.id === applied.group)?.label,
+    applied.pos,
+    applied.maxAge < 99 && `Hasta ${applied.maxAge} años`,
+    applied.maxPrice > 0 && `Precio ≤ ${money(applied.maxPrice)}`,
+    applied.minOvr > 0 && `Media ≥ ${applied.minOvr}`,
+  ].filter(Boolean)
   const nFree = useMemo(() => Object.values(state.players).filter((p) => !p.club).length, [state])
   const list = res.list
   const follow = (pid) => actSync((s) => { s.shortlist = s.shortlist.includes(pid) ? s.shortlist.filter((x) => x !== pid) : [...s.shortlist, pid] })
@@ -64,7 +95,19 @@ function Market() {
     ...clubs.map((c) => ({ value: c.id, label: c.name, icon: <Crest id={c.id} className="w-5 h-5" />, group: LEAGUE_BY_ID[league]?.name }))]
   return (
     <div className="space-y-4">
-      <div className="rounded-3xl border border-border-default bg-surface-800 p-3 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2 items-center">
+      {!open && (
+        <div ref={resRef} className="rounded-3xl border border-accent/35 bg-surface-800 p-3 scroll-mt-20" data-testid="filtros-resumen">
+          <div className="flex items-start gap-2">
+            <SearchIcon className="w-4 h-4 mt-1 shrink-0 text-accent" />
+            <div className="flex-1 min-w-0 flex flex-wrap gap-1.5">
+              {chips.length ? chips.map((c) => <span key={c} className="inline-flex items-center h-7 px-2.5 rounded-full bg-accent/12 text-accent text-[12px] font-semibold">{c}</span>)
+                : <span className="text-[13px] text-text-secondary py-1">Todos los jugadores, sin filtros</span>}
+            </div>
+            <Button size="sm" variant="secondary" onClick={editFilters} data-testid="cambiar-filtros">Cambiar filtros</Button>
+          </div>
+        </div>
+      )}
+      {open && <div ref={panelRef} className="rounded-3xl border border-border-default bg-surface-800 p-3 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2 items-center scroll-mt-20">
         <div className="relative col-span-2">
           <SearchIcon className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); showPlayers() } }} enterKeyHint="search" placeholder="Buscar jugador o club…" aria-label="Buscar jugador o club" className={cx(sel, 'w-full pl-8')} />
@@ -90,13 +133,13 @@ function Market() {
           <Button className={cx('flex-1', dirty && 'animate-pulse')} onClick={() => showPlayers()} data-testid="ver-jugadores"><SearchIcon className="w-4 h-4" />Ver jugadores</Button>
           <Button variant="secondary" onClick={() => { setQ(''); setGroup(''); setPos(''); setConf(''); setCountry(''); setLeague(''); setClub(0); setAge(99); setMaxPrice(0); setMinOvr(0) }}>Limpiar</Button>
         </div>
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" onClick={() => { const v = free ? 0 : -1; setClub(v); showPlayers({ ...draft, club: v === -1 ? 0 : v, free: v === -1, conf: v === -1 ? '' : conf, country: v === -1 ? '' : country, league: v === -1 ? '' : league }) }} aria-pressed={free} data-testid="agentes-libres"
           className={cx('inline-flex items-center gap-2 h-9 pl-1.5 pr-3.5 rounded-full border text-xs font-semibold transition-colors', free ? 'bg-accent-green/15 border-accent-green/50 text-accent-green' : 'border-border-strong text-text-secondary hover:text-text-primary hover:bg-surface-700')}>
           <FreeAgentCrest className="w-6 h-6" />{FREE_AGENTS}<span className="tabular-nums text-text-muted font-medium">{nFree.toLocaleString('es-ES')}</span>
         </button>
-        <div className="flex items-center gap-2 text-xs text-text-muted">{res.total.toLocaleString('es-ES')} jugadores{res.partial ? '+' : ''} · Ordenar por
+        <div className="flex items-center gap-2 text-xs text-text-muted"><b className="text-text-primary font-semibold" data-testid="total-mercado">{res.total.toLocaleString('es-ES')} jugadores</b> · Ordenar por
           <Picker label="Ordenar" title="Ordenar por" className={cx(pk, '!w-auto')} value={sort} onChange={pickReset(setSort)}
             options={[{ value: 'ovr', label: 'Media' }, { value: 'pot', label: 'Potencial' }, { value: 'value', label: 'Valor' }, { value: 'age', label: 'Edad' }, { value: 'name', label: 'Nombre' }]} />
         </div>

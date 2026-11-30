@@ -20,6 +20,7 @@ import { InboxModal, MessageModal, ConfirmResetModal, ClubModal } from './modals
 import { PalmaresModal } from './modals/PalmaresModal'
 import BackupModal from './modals/BackupModal'
 import UpdateBanner from './components/UpdateBanner'
+import { crashedBefore } from './lib/diag'
 
 function Modals() {
   const { modal, setModal } = useGame()
@@ -55,6 +56,17 @@ function BusyOverlay() {
   )
 }
 
+// Si Safari cerró la página de golpe (falta de memoria) y la ha vuelto a abrir, se avisa una vez de que la partida
+// sigue desde el último guardado
+function CrashNotice() {
+  const { loaded, toast } = useGame()
+  useEffect(() => {
+    if (!loaded || !crashedBefore) return
+    toast('El juego se cerró de golpe (el navegador se quedó sin memoria). Sigues desde el último guardado. Si pasa a menudo, cierra otras pestañas.', 'info')
+  }, [loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
 export default function App() {
   const { state, loaded, route, live, navigate } = useGame()
   useEffect(() => {
@@ -69,7 +81,7 @@ export default function App() {
       <div className="text-center"><div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-[3px] border-surface-600 border-t-accent" /><div className="text-sm text-text-muted">Cargando partida…</div></div>
     </div>
   )
-  if (!state) return (<><AppBar /><NewGame /><Footer /><Modals /><Toasts /><BusyOverlay /><UpdateBanner /></>)
+  if (!state) return (<><AppBar /><NewGame /><Footer /><Modals /><Toasts /><BusyOverlay /><UpdateBanner /><CrashNotice /></>)
   if (route.path === 'partido' && live) return (<><LiveMatch /><Modals /><Toasts /></>)
 
   const [top, sub] = route.path.split('/')
@@ -86,7 +98,7 @@ export default function App() {
     default: page = <Dashboard />
   }
   return (
-    <div className="min-h-screen pb-24 lg:pb-0 lg:pl-[248px]">
+    <div className="min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[248px]">
       <Sidebar />
       <TopBar />
       <main className="text-text-body lg:[&>div]:px-8">{page}</main>
@@ -96,6 +108,7 @@ export default function App() {
       <Toasts />
       <BusyOverlay />
       <UpdateBanner />
+      <CrashNotice />
     </div>
   )
 }

@@ -10,7 +10,7 @@ import { exportSaveBlob, downloadBlob, saveFileName, readSaveFile } from './lib/
 import { ensureFacilities } from './game/facilities'
 import { ensureNations } from './game/world/nations'
 import { addMissingSeasonComps, upgradeSeasonCups } from './game/world/season'
-import { LEAGUES, CLUB_BASE, PLAYER_COUNT } from './game/world/data'
+import { LEAGUES, CLUB_BASE, PLAYER_COUNT, releaseBasePlayers, basePlayersReleased } from './game/world/data'
 
 const Ctx = createContext(null)
 
@@ -71,7 +71,7 @@ export function GameProvider({ children }) {
     let alive = true
     loadSave().then((s) => {
       if (!alive) return
-      if (s) { stateRef.current = s; setState({ ...s }) }
+      if (s) { stateRef.current = s; setState({ ...s }); releaseBasePlayers() }
       setLoaded(true)
     })
     return () => { alive = false }
@@ -158,14 +158,25 @@ export function GameProvider({ children }) {
   const startCareer = useCallback(async (opts) => {
     setBusy(`Creando el mundo: ${LEAGUES.length} ligas, ${Object.values(CLUB_BASE).filter((c) => c.league).length.toLocaleString('es-ES')} clubes y ${PLAYER_COUNT.toLocaleString('es-ES')} jugadores…`)
     const s = await later(() => newCareer(opts), 60)
+    releaseBasePlayers()
     stateRef.current = s
     setState({ ...s })
-    persist(s, 200)
+    persist(s, 2500) // un poco después: así no coinciden en memoria la creación del mundo y el primer guardado
     setBusy(null)
     navigate('inicio')
   }, [navigate, persist])
 
   const deleteCareer = useCallback(() => {
+    if (basePlayersReleased()) {
+      // la pantalla de nueva partida necesita la base de jugadores, que se soltó al empezar: se borra la partida y se
+      // recarga la página (se espera a que el borrado esté escrito para que no vuelva a cargarse la partida)
+      setBusy('Preparando una partida nueva…')
+      clearTimeout(saveTimer.current)
+      pendingSave.current = undefined
+      stateRef.current = null
+      idbDel(SAVE_KEY).finally(() => { window.location.hash = '#/nueva'; window.location.reload() })
+      return
+    }
     setState(null)
     stateRef.current = null
     persist(null, 10)
@@ -204,6 +215,7 @@ export function GameProvider({ children }) {
       setLive(null)
       setModal(null)
       await idbSet(SAVE_KEY, packState(s))
+      releaseBasePlayers()
       navigate('inicio')
       toast(`Partida cargada: ${s.clubs[s.clubId]?.name || ''} · ${s.date.split('-').reverse().join('/')}`, 'success')
       return true
