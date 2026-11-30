@@ -20,7 +20,10 @@ let repo = process.env.GH_REPO
 if (!repo) { try { repo = git(['remote', 'get-url', 'origin']).match(/github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/)?.[1] } catch { /* sin remoto */ } }
 if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) { console.error('Falta el repositorio: GH_REPO=usuario/repositorio npm run deploy'); process.exit(1) }
 const [owner, name] = repo.split('/')
-const site = `https://${owner.toLowerCase()}.github.io/${name}/`
+// repositorio «usuario.github.io» (web principal de la cuenta u organización): se publica en la raíz; SITE_URL para un
+// dominio propio
+const site = process.env.SITE_URL ? process.env.SITE_URL.replace(/\/?$/, '/')
+  : name.toLowerCase() === `${owner.toLowerCase()}.github.io` ? `https://${name.toLowerCase()}/` : `https://${owner.toLowerCase()}.github.io/${name}/`
 const token = process.env.GH_TOKEN || ''
 const dry = !!process.env.DRY
 

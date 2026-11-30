@@ -1,6 +1,6 @@
 # Míster FC · Mundo 2026/27
 
-**▶ Jugar: https://inazumadraft.github.io/mister-fc/** (gratis, en el navegador del móvil o del ordenador; la partida se guarda en tu dispositivo)
+**▶ Jugar: https://misterfcfc.github.io/** (gratis, en el navegador del móvil o del ordenador; la partida se guarda en tu dispositivo)
 
 Juego de gestión futbolística en español con 193 ligas de 86 países, todos con al menos dos divisiones (hasta la 7.ª
 categoría inglesa, la 5.ª española, la 4.ª alemana, francesa, italiana y brasileña…), competiciones continentales y plantillas reales (noviembre de 2026).
@@ -34,7 +34,7 @@ pantalla de carga sale en medio segundo y el juego está listo en unos 14 s.
 
 ## Jugar online y publicar actualizaciones (GitHub Pages)
 
-El juego se publica como una web estática en **GitHub Pages**, en **https://inazumadraft.github.io/mister-fc/**, una dirección
+El juego se publica como una web estática en **GitHub Pages**, en **https://misterfcfc.github.io/**, una dirección
 que no cambia nunca. El repositorio tiene dos ramas:
 
 - **`main`**: el código fuente. Los datos intermedios de los scripts de extracción (`scripts/*.json`, unos 35 MB) no se
@@ -47,7 +47,7 @@ que no cambia nunca. El repositorio tiene dos ramas:
 
 ```bash
 git push origin main                                          # el código
-GH_REPO=InazumaDraft/mister-fc GH_TOKEN=github_pat_… npm run deploy  # la web (DRY=1 para probar sin subir)
+GH_REPO=misterfcfc/misterfcfc.github.io GH_TOKEN=github_pat_… npm run deploy  # la web (DRY=1 para probar sin subir)
 ```
 
 El token es de tipo *fine-grained* y da acceso solo a este repositorio con estos permisos:
@@ -60,7 +60,7 @@ El token es de tipo *fine-grained* y da acceso solo a este repositorio con estos
 `misterfc`, clave `misterfc:career:v3`); en GitHub no se guarda ninguna. Las actualizaciones no las borran por tres
 motivos:
 
-1. La dirección no cambia (el navegador asocia los datos a `https://inazumadraft.github.io`).
+1. La dirección no cambia (el navegador asocia los datos a `https://misterfcfc.github.io`).
 2. Al cargar una partida, `prepareSave` (`src/store.jsx`) la pone al día con la versión nueva.
    **Regla:** cualquier cambio en el formato de la partida necesita su migración ahí, y `SAVE_KEY` no se cambia nunca.
 3. La primera vez que guarda, el juego pide al navegador almacenamiento persistente (`navigator.storage.persist()`).
@@ -79,8 +79,11 @@ al borrar los datos del navegador.
 
 A tener en cuenta:
 
-- Todas las webs de GitHub Pages de un mismo usuario comparten origen. Una copia de pruebas en
-  `inazumadraft.github.io/otra/` usaría las mismas partidas: para probar, usar otra cuenta o cambiar el nombre de la base de
+- El repositorio se llama `misterfcfc.github.io` para que la web quede en la raíz de la cuenta (`https://misterfcfc.github.io/`).
+- Todas las webs de GitHub Pages de un mismo usuario comparten origen; aquí también Inazuma Draft
+  (`https://misterfcfc.github.io/Inazuma-Draft-/`). No chocan porque todo lo del juego va con el prefijo `misterfc`
+  (base de datos `misterfc` y claves `misterfc:…`). Una copia de pruebas en
+  `misterfcfc.github.io/otra/` usaría las mismas partidas: para probar, usar otra cuenta o cambiar el nombre de la base de
   datos en `src/lib/save.js`.
 - En iPhone y iPad, Safari borra los datos de las webs que no se abren en 7 días, salvo que se hayan añadido a la
   pantalla de inicio. La ventana de copia de seguridad lo explica.
