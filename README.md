@@ -543,6 +543,24 @@ también el grupo.
   resumen de temporada y de los resultados de la jornada. La columna del equipo se queda con el sitio que sobra y los
   nombres largos se acortan con «…», así que ninguna columna se sale de la pantalla (antes, en las tablas de grupos del
   móvil la última columna quedaba cortada).
+- **Filiales nunca en la categoría de su primer equipo** (1 dic, noche; `resolveReserves` en `world/season.js`). Antes
+  solo se impedía que un filial subiera a la categoría de su primer equipo, pero si el primer equipo bajaba a la del
+  filial coincidían (el Girona bajó a Primera Federación, donde estaba el Girona B, y los dos siguieron ahí). Ahora,
+  con la categoría que tendrá cada club la temporada siguiente:
+  - si el primer equipo baja a la categoría de su filial, el filial baja a la de abajo aunque haya quedado arriba, y se
+    salva el mejor de los que bajaban de esa categoría (el Girona B baja a Segunda Federación);
+  - si el filial iba a subir a la categoría de su primer equipo, o a la que baja el primer equipo ese año, no sube y
+    sube el siguiente de la tabla;
+  - lo mismo entre un filial y su propio filial (Sevilla Atlético y Sevilla C);
+  - en la última categoría del juego no hay dónde bajarlo: si tiene grupos (Tercera Federación, Regionalliga, Serie
+    D…), cada uno juega en un grupo distinto (`separateReserves`); si es de un solo grupo (segundas de países pequeños),
+    el filial se queda sin liga (`dormant`, como si bajara a una regional), la liga juega con uno menos y el filial
+    vuelve cuando su primer equipo sube. El club del usuario nunca se queda sin liga;
+  - al acabar la temporada sale una noticia con los filiales de tu país que bajan por su primer equipo (y un mensaje si
+    es el tuyo). Las partidas en las que ya coincidían se arreglan solas al acabar la temporada en curso.
+- **Cambiar a cualquier club al acabar la temporada** (1 dic, noche): además de las ofertas, «Elegir otro club» abre
+  una lista con todos los clubes del juego (buscador en todo el mundo, país y categoría de la temporada siguiente) y
+  puedes ir al que quieras, también a un filial (`canCoach`, `chooseNextClub`). Prueba t80.
 - **Mercado con «Ver jugadores»**: los filtros se preparan y la lista se actualiza al pulsar el botón (o Intro en el
   buscador).
   - Al pulsarlo, los filtros se recogen en una barra con lo elegido («DC», «Hasta 21 años», «Precio ≤ €1M»…) y la

@@ -1827,6 +1827,12 @@ function seasonEnd(st) {
     const up = moves.filter((m) => m.to === c.league && m.kind === 'up').map((m) => st.clubs[m.club].name)
     pushNews(st, { kind: 'league', title: `Fin de temporada en ${lc.name}`, body: `${st.clubs[summary.champion]?.name || '—'} es el campeón.${down.length ? ` Descienden: ${down.join(', ')}.` : ''}${up.length ? ` Ascienden: ${up.join(', ')}.` : ''}`, clubs: [summary.champion], comp: c.league })
   }
+  const forced = moves.filter((m) => m.reserveOf && st.clubs[m.club]?.country === c.country)
+  if (forced.length) {
+    const line = (m) => m.to ? `${st.clubs[m.club].name} baja a ${LEAGUE_BY_ID[m.to]?.name}` : `${st.clubs[m.club].name} se queda sin liga (no hay una categoría inferior en el juego)`
+    pushNews(st, { kind: 'league', title: forced.length === 1 ? `Un filial baja por su primer equipo` : `${forced.length} filiales bajan por su primer equipo`, body: `Un filial no puede jugar en la misma categoría que su primer equipo. ${forced.map((m) => `${line(m)}: el ${st.clubs[m.reserveOf]?.name} jugará en ${LEAGUE_BY_ID[(moves.find((x) => x.club === m.reserveOf)?.to) || st.clubs[m.reserveOf]?.league]?.name}.`).join(' ')}`, clubs: forced.map((m) => m.club).slice(0, 6) })
+  }
+  if (myMove?.reserveOf) pushInbox(st, { from: 'Dirección deportiva', kind: 'board', subject: 'Bajamos por el primer equipo', body: `El ${st.clubs[myMove.reserveOf]?.name} jugará en nuestra categoría y un filial no puede coincidir con su primer equipo: la próxima temporada jugaremos en ${LEAGUE_BY_ID[myMove.to]?.name || 'una categoría inferior'}.`, link: { page: 'temporada' } })
   const relegated = myMove?.kind === 'down'
   const promoted = myMove?.kind === 'up'
   pushInbox(st, {
@@ -1914,8 +1920,16 @@ function makeJobOffers(st, summary) {
   if (offers.length) pushInbox(st, { from: 'Tu agente', kind: 'board', subject: `${offers.length} ofertas para entrenar la próxima temporada`, body: `Varios clubes quieren contar contigo: ${offers.map((id) => st.clubs[id].name).join(', ')}. Puedes aceptar una o seguir en el ${me.name} desde la pantalla de la temporada antes de empezar la siguiente.`, link: { page: 'temporada' } })
   return offers
 }
+// Club para la próxima temporada: una de las ofertas o cualquier club del juego (el que quieras, de cualquier país y
+// categoría, también un filial), menos los que se quedan sin liga
+export function canCoach(st, clubId) {
+  const c = st.clubs[clubId]
+  if (!c || c.nt || c.guest || !c.league || c.id === st.clubId) return false
+  const mv = (st.pendingMoves || []).find((m) => m.club === c.id)
+  return !(mv && mv.to == null)
+}
 export function chooseNextClub(st, clubId) {
-  if (clubId != null && !(st.jobOffers || []).includes(clubId)) return false
+  if (clubId != null && !canCoach(st, clubId)) return false
   st.nextClub = clubId ?? null
   return true
 }

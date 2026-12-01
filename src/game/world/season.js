@@ -357,6 +357,7 @@ function groupTeams(st, teams, grouping, L = null) {
       st.clubs[id].group = g.name
     }
     if (L?.geo && !regional) geoImprove(st, groups)
+    separateReserves(st, groups)
     return groups.map(({ name, teams: t }) => ({ name, teams: t }))
   }
   const names = grouping === 'conf' ? ['Este', 'Oeste'] : ['Zona A', 'Zona B']
@@ -373,6 +374,7 @@ function groupTeams(st, teams, grouping, L = null) {
     g.teams.push(id)
     st.clubs[id].group = g.name
   }
+  separateReserves(st, groups)
   return groups
 }
 
@@ -1395,7 +1397,195 @@ export function computeMoves(st) {
     for (const id of rl) moves.push({ club: id, from: L.id, to: low.id, kind: 'down' })
     for (const id of pr) moves.push({ club: id, from: low.id, to: L.id, kind: 'up' })
   }
+  return resolveReserves(st, moves)
+}
+
+// ───────────── Filiales: nunca en la misma categoría que su primer equipo ni por encima ─────────────
+// · Si el primer equipo baja a la categoría de su filial, el filial baja a la de abajo aunque haya quedado arriba en la
+//   tabla, y se salva el mejor de los que bajaban de esa categoría (como en España: el Girona baja a Primera Federación
+//   y el Girona B, que estaba ahí, baja a Segunda Federación).
+// · Si el filial iba a subir a la categoría de su primer equipo (o a la que baja el primer equipo ese mismo año), no
+//   sube y sube el siguiente de la tabla.
+// · En la última categoría del juego no hay dónde bajarlo: si la liga tiene grupos, cada uno juega en un grupo distinto
+//   (separateReserves); si es de un solo grupo, el filial se queda sin liga (como si bajara a una regional) y la liga
+//   juega con uno menos hasta que el primer equipo vuelva a subir: entonces el filial vuelve a su liga.
+// Lo mismo entre un filial y su propio filial (el Sevilla Atlético y el Sevilla C).
+function resolveReserves(st, moves) {
+  const tierOf = (lid) => LEAGUE_BY_ID[lid]?.tier ?? 99
+  const countryOf = (lid) => LEAGUE_BY_ID[lid]?.country
+  // índice club → movimiento (se rehace tras cada cambio: son pocos)
+  let byClub = new Map()
+  const reindex = () => { byClub = new Map(moves.map((m) => [m.club, m])) }
+  reindex()
+  const moveOf = (id) => byClub.get(id)
+  const finalLeague = (id) => { const m = byClub.get(id); return m ? m.to : st.clubs[id]?.league || null }
+  const drop = (m) => { moves.splice(moves.indexOf(m), 1); reindex() }
+  const add = (m) => { moves.push(m); byClub.set(m.club, m) }
+  const clubs = Object.values(st.clubs)
+  const counts = () => { const n = new Map(); for (const c of clubs) { const l = finalLeague(c.id); if (l) n.set(l, (n.get(l) || 0) + 1) } return n }
+  // tamaño de cada liga antes de los movimientos (y el que debe tener después)
+  const before = new Map()
+  for (const c of clubs) if (c.league) before.set(c.league, (before.get(c.league) || 0) + 1)
+  const expected = new Map(before)
+  const orders = new Map()
+  const orderOf = (lid) => {
+    if (!orders.has(lid)) {
+      const out = new Map(), comp = st.comps[lid]
+      if (comp) {
+        const rr = comp.stages.find((x) => x.type === 'rr')
+        if (rr && rr.groups.length > 1) rr.groups.forEach((g, gi) => groupRows(st, comp, gi).forEach((r, i) => out.set(r.id, { gi, pos: i + 1, ppg: r.pts / Math.max(1, r.pj) })))
+        else {
+          const list = upOf(st, LEAGUE_BY_ID[lid])?.byKO ? koOrder(st, comp) : finalTable(st, comp).map((r) => r.id)
+          list.forEach((id, i) => out.set(id, { gi: 0, pos: i + 1, ppg: 1 - i / 1000 }))
+        }
+      }
+      orders.set(lid, out)
+    }
+    return orders.get(lid)
+  }
+  // ¿puede jugar `id` en `lid` la próxima temporada? (un filial, solo por debajo de su primer equipo)
+  const allowedIn = (id, lid) => {
+    const c = st.clubs[id]
+    if (!c?.reserve) return true
+    if (c.reserve === true) return tierOf(lid) >= tierOf(c.league)
+    const min = RESERVE_MIN_TIER[c.country]
+    if (min && tierOf(lid) < min) return false
+    const pl = finalLeague(c.reserve)
+    if (!pl) return tierOf(lid) >= tierOf(c.league)
+    return countryOf(pl) !== countryOf(lid) || tierOf(pl) < tierOf(lid)
+  }
+  // el mejor colocado de `from` que puede subir a `to` y aún no se mueve (primero de su mismo grupo)
+  const nextUp = (from, to, likeId) => {
+    const ord = orderOf(from), g0 = ord.get(likeId)?.gi
+    const cand = [...ord.entries()].filter(([id]) => !moveOf(id) && id !== likeId && st.clubs[id]?.league === from && allowedIn(id, to))
+    cand.sort((a, b) => ((a[1].gi === g0 ? 0 : 1) - (b[1].gi === g0 ? 0 : 1)) || a[1].pos - b[1].pos || b[1].ppg - a[1].ppg)
+    return cand[0]?.[0] ?? null
+  }
+  const changed = { n: 0 }
+  // 1) conflictos
+  const resolveConflicts = () => {
+    let any = false
+    for (const R of clubs) {
+      if (typeof R.reserve !== 'number') continue
+      const P = st.clubs[R.reserve]
+      if (!P) continue
+      const rl = finalLeague(R.id), pl = finalLeague(P.id)
+      if (!rl || !pl || countryOf(rl) !== countryOf(pl) || tierOf(rl) > tierOf(pl)) continue
+      const mR = moveOf(R.id)
+      if (mR && mR.kind === 'up') {
+        // iba a subir a la categoría de su primer equipo: no sube; sube el siguiente
+        drop(mR)
+        const rep = nextUp(mR.from, mR.to, R.id)
+        if (rep != null) add({ club: rep, from: mR.from, to: mR.to, kind: 'up' })
+        any = true
+        continue
+      }
+      const target = lowerLeague(pl)
+      if (target && st.comps[target.id]) {
+        // baja a la categoría de debajo de la de su primer equipo
+        if (mR) drop(mR)
+        if (R.league !== target.id) add({ club: R.id, from: R.league, to: target.id, kind: 'down', reserveOf: P.id })
+        any = true
+        continue
+      }
+      // última categoría del juego
+      const L = LEAGUE_BY_ID[rl]
+      const grouped = (L?.stages?.[0]?.groups || L?.phases?.[0]?.stages?.[0]?.groups || st.comps[rl]?.stages.find((x) => x.type === 'rr')?.groups.length > 1)
+      if (grouped) continue // grupos distintos (separateReserves)
+      if (R.id === st.clubId || mR) continue // (el club del usuario no se queda nunca sin liga)
+      add({ club: R.id, from: R.league, to: null, kind: 'out', reserveOf: P.id })
+      expected.set(R.league, (expected.get(R.league) || 0) - 1)
+      any = true
+    }
+    // filiales sin liga que pueden volver (su primer equipo ya está por encima de su liga)
+    for (const D of clubs) {
+      if (D.league || !D.dormant || moveOf(D.id)) continue
+      const pl = typeof D.reserve === 'number' ? finalLeague(D.reserve) : null
+      if (!pl || (countryOf(pl) === countryOf(D.dormant) && tierOf(pl) >= tierOf(D.dormant))) continue
+      add({ club: D.id, from: null, to: D.dormant, kind: 'in' })
+      expected.set(D.dormant, (expected.get(D.dormant) || 0) + 1)
+      any = true
+    }
+    if (any) changed.n++
+    return any
+  }
+  // 2) mismo número de clubes en cada categoría: se salva el mejor de los que bajaban (o sube el siguiente) donde falta
+  //    uno; donde sobra, no sube el último de los que subían (o baja el último que se salvaba)
+  const rebalance = () => {
+    let any = false
+    let n = counts()
+    const off = new Set([...new Set([...n.keys(), ...expected.keys()])].filter((lid) => (n.get(lid) || 0) !== (expected.get(lid) || 0)).map(countryOf))
+    for (const code of off) {
+      const ls = (LEAGUES_BY_COUNTRY[code] || []).filter((L) => st.comps[L.id]).sort((a, b) => a.tier - b.tier)
+      for (const L of ls) {
+        for (let guard = 0; guard < 6; guard++) {
+          const diff = (n.get(L.id) || 0) - (expected.get(L.id) || 0)
+          if (!diff) break
+          const low = lowerLeague(L.id)
+          const ord = orderOf(L.id)
+          if (diff < 0) {
+            const saved = moves.filter((m) => m.from === L.id && m.kind === 'down' && !m.reserveOf && allowedIn(m.club, L.id))
+              .sort((a, b) => (ord.get(b.club)?.ppg ?? 0) - (ord.get(a.club)?.ppg ?? 0) || (ord.get(a.club)?.pos ?? 99) - (ord.get(b.club)?.pos ?? 99))[0]
+            if (saved) { drop(saved); any = true; n = counts(); continue }
+            const rep = low && st.comps[low.id] ? nextUp(low.id, L.id, null) : null
+            if (rep != null) { add({ club: rep, from: low.id, to: L.id, kind: 'up' }); any = true; n = counts(); continue }
+            break // última categoría: juega con uno menos
+          } else {
+            const ups = moves.filter((m) => m.to === L.id && m.kind === 'up')
+            const lastUp = ups.sort((a, b) => (orderOf(b.from).get(b.club)?.pos ?? 0) - (orderOf(a.from).get(a.club)?.pos ?? 0))[0]
+            if (lastUp) { drop(lastUp); any = true; n = counts(); continue }
+            const stay = [...ord.entries()].filter(([id]) => !moveOf(id) && st.clubs[id]?.league === L.id && low && st.comps[low.id]).sort((a, b) => a[1].ppg - b[1].ppg || b[1].pos - a[1].pos)[0]
+            if (stay) { add({ club: stay[0], from: L.id, to: low.id, kind: 'down' }); any = true; n = counts(); continue }
+            break
+          }
+        }
+      }
+    }
+    return any
+  }
+  for (let k = 0; k < 6; k++) {
+    const a = resolveConflicts()
+    const b = rebalance()
+    if (!a && !b) break
+  }
   return moves
+}
+
+// En la última categoría del juego (sin descensos), un filial y su primer equipo (o su propio filial) nunca en el mismo
+// grupo: el filial cambia de grupo con el club más cercano del grupo vecino
+function separateReserves(st, groups) {
+  if (groups.length < 2) return
+  const family = (a, b) => st.clubs[a]?.reserve === b || st.clubs[b]?.reserve === a
+  const geo = (id) => st.clubs[id]?.geo
+  const center = (g) => { const p = g.teams.map(geo).filter(Boolean); return p.length ? [p.reduce((x, q) => x + q[0], 0) / p.length, p.reduce((x, q) => x + q[1], 0) / p.length] : null }
+  const dist = (a, b) => (a && b ? km(a, b) : 1e9)
+  for (let guard = 0; guard < 40; guard++) {
+    let hit = null
+    for (const [gi, g] of groups.entries()) {
+      for (const id of g.teams) {
+        const c = st.clubs[id]
+        if (typeof c?.reserve === 'number' && g.teams.includes(c.reserve)) { hit = { gi, id }; break }
+      }
+      if (hit) break
+    }
+    if (!hit) return
+    const g = groups[hit.gi], gc = center(g), rGeo = geo(hit.id) || gc
+    let best = null
+    for (const [gj, h] of groups.entries()) {
+      if (gj === hit.gi || h.teams.some((x) => family(x, hit.id))) continue
+      for (const other of h.teams) {
+        if (g.teams.some((x) => x !== hit.id && family(x, other))) continue
+        const d = dist(rGeo, center(h)) + dist(geo(other) || center(h), gc)
+        if (!best || d < best.d) best = { gj, other, d }
+      }
+    }
+    if (!best) return
+    const h = groups[best.gj]
+    g.teams[g.teams.indexOf(hit.id)] = best.other
+    h.teams[h.teams.indexOf(best.other)] = hit.id
+    st.clubs[best.other].group = g.name
+    st.clubs[hit.id].group = h.name
+  }
 }
 
 // Orden de una liga con fase final: campeón, finalista, eliminados de cada ronda (de la última a la primera) y el resto
@@ -1413,6 +1603,9 @@ export function applyMoves(st, moves) {
   for (const m of moves) {
     const c = st.clubs[m.club]
     if (!c) continue
+    // filial que se queda sin liga (su primer equipo bajó a la suya, la última del juego) o que vuelve a ella
+    if (m.to == null) { c.dormant = m.from; c.league = null; c.tier = null; c.group = null; continue }
+    if (c.dormant) delete c.dormant
     c.league = m.to
     c.tier = LEAGUE_BY_ID[m.to].tier
     // la zona/conferencia se reasigna al construir la nueva temporada

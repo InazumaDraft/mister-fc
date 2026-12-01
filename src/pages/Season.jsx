@@ -1,12 +1,74 @@
+import { useMemo, useState } from 'react'
 import { useGame } from '../store'
-import { PageTitle, Card, Crest, Button, cx, TrophyIcon, Flag } from '../components/ui'
+import { PageTitle, Card, Crest, Button, cx, TrophyIcon, Flag, Modal, ModalHeader, Picker, SearchIcon } from '../components/ui'
 import { StandingHead, StandingRow, ZoneLegend } from '../components/widgets'
-import { leaders, avgRating, compLeaders, objectiveInfo, compName, LEAGUE_BY_ID, seasonLabel, isGroupLeague, chooseNextClub, COUNTRIES } from '../game/career'
+import { leaders, avgRating, compLeaders, objectiveInfo, compName, LEAGUE_BY_ID, seasonLabel, isGroupLeague, chooseNextClub, canCoach, COUNTRIES, LEAGUES_BY_COUNTRY } from '../game/career'
 import { SeasonAwards } from '../components/Awards'
 import { ratingValue } from '../game/world/squads'
 import { leagueZones, groupIndexOf } from '../game/world/season'
 import { money } from '../game/utils'
 import { leagueAmount } from '../game/prizes'
+
+// Cambiar de club al acabar la temporada: además de las ofertas, cualquier club del juego (de cualquier país y categoría)
+function AnyClubModal({ onClose, onPick, selected }) {
+  const { state } = useGame()
+  const me = state.clubs[state.clubId]
+  const [q, setQ] = useState('')
+  const [country, setCountry] = useState(me.country)
+  const [league, setLeague] = useState('')
+  const nextOf = (c) => { const m = (state.pendingMoves || []).find((x) => x.club === c.id); return m ? m.to : c.league }
+  const countries = useMemo(() => [...new Set(Object.values(state.clubs).filter((c) => c.league && !c.nt && !c.guest).map((c) => c.country))]
+    .filter((k) => COUNTRIES[k] && LEAGUES_BY_COUNTRY[k]?.length).sort((a, b) => COUNTRIES[a].name.localeCompare(COUNTRIES[b].name, 'es')), [state])
+  const leagues = LEAGUES_BY_COUNTRY[country] || []
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    const all = Object.values(state.clubs).filter((c) => canCoach(state, c.id))
+    const l = needle ? all.filter((c) => c.name.toLowerCase().includes(needle)) : all.filter((c) => c.country === country && (!league || nextOf(c) === league))
+    const tier = (c) => LEAGUE_BY_ID[nextOf(c)]?.tier || 9
+    return l.map((c) => ({ c, r: ratingValue(state, c.id) })).sort((a, b) => tier(a.c) - tier(b.c) || b.r - a.r).slice(0, 400)
+  }, [state, q, country, league]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Modal onClose={onClose} maxWidth="max-w-lg">
+      <ModalHeader onClose={onClose} sub="Cualquier club del juego, de cualquier país y categoría">Elegir club</ModalHeader>
+      <div className="p-4 space-y-3" data-testid="elegir-club">
+        <div className="relative">
+          <SearchIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar club en todo el mundo…" aria-label="Buscar club" enterKeyHint="search"
+            className="w-full rounded-xl bg-surface-900 border border-border-strong pl-9 pr-3 py-2.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+        {!q.trim() && (
+          <div className="grid grid-cols-2 gap-2">
+            <Picker label="País" title="País" value={country} onChange={(v) => { setCountry(v); setLeague('') }} className="rounded-lg bg-surface-900 border border-border-strong text-xs text-text-body px-2.5 py-2 min-w-0 w-full justify-between"
+              options={countries.map((k) => ({ value: k, label: COUNTRIES[k].name, icon: <Flag code={COUNTRIES[k].flag} className="w-5 h-3.5" /> }))} />
+            <Picker label="Categoría" title="Categoría" value={league} onChange={setLeague} className="rounded-lg bg-surface-900 border border-border-strong text-xs text-text-body px-2.5 py-2 min-w-0 w-full justify-between"
+              options={[{ value: '', label: 'Todas las categorías' }, ...leagues.map((L) => ({ value: L.id, label: L.name }))]} />
+          </div>
+        )}
+        <div className="text-[11px] text-text-muted">{list.length.toLocaleString('es-ES')} clubes{list.length >= 400 ? ' (los 400 primeros: busca por nombre o elige una categoría)' : ''} · categoría de la próxima temporada</div>
+        <ul className="divide-y divide-border-default rounded-2xl border border-border-default overflow-hidden">
+          {list.map(({ c, r }) => {
+            const lg = LEAGUE_BY_ID[nextOf(c)]
+            const mv = (state.pendingMoves || []).find((m) => m.club === c.id)
+            const sel = selected === c.id
+            return (
+              <li key={c.id}>
+                <button type="button" onClick={() => onPick(c.id)} data-testid="club-elegible" className={cx('w-full px-3 py-2.5 flex items-center gap-3 text-left', sel ? 'bg-accent/[0.08]' : 'hover:bg-surface-700/40 active:bg-surface-700/60')}>
+                  <Crest id={c.id} className="w-8 h-8 shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-semibold text-text-primary truncate">{c.name}</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-text-muted min-w-0"><Flag code={COUNTRIES[c.country]?.flag} /><span className="truncate">{lg?.name}{mv ? (mv.kind === 'up' ? ' · asciende' : mv.kind === 'down' ? ' · desciende' : '') : ''} · nivel {Math.round(r)}</span></span>
+                  </span>
+                  <span className={cx('w-5 h-5 rounded-full border-2 shrink-0', sel ? 'border-accent bg-accent' : 'border-border-strong')} />
+                </button>
+              </li>
+            )
+          })}
+          {!list.length && <li className="px-4 py-6 text-center text-sm text-text-muted">Ningún club con ese nombre.</li>}
+        </ul>
+      </div>
+    </Modal>
+  )
+}
 
 export default function Season() {
   const { state, derived, nextSeason, setModal, openPlayer, navigate, continueGame, busy, actSync } = useGame()
@@ -42,6 +104,9 @@ export default function Season() {
   const offers = state.seasonOver ? (state.jobOffers || []).filter((id) => state.clubs[id]) : []
   const next = state.nextClub && state.clubs[state.nextClub] ? state.clubs[state.nextClub] : null
   const pickClub = (id) => actSync((s) => chooseNextClub(s, id))
+  const [anyOpen, setAnyOpen] = useState(false)
+  // club elegido de la lista completa (no estaba entre las ofertas): se ve en la lista, marcado
+  const chosenOther = next && !offers.includes(next.id) ? next : null
 
   return (
     <div className="max-w-6xl mx-auto px-4 pb-8">
@@ -80,7 +145,7 @@ export default function Season() {
         <div data-testid="ofertas-trabajo" className="mb-6 rounded-3xl border border-border-default bg-surface-800 overflow-hidden">
           <div className="px-5 pt-4 pb-3 border-b border-border-default">
             <div className="font-heading text-base font-bold text-text-primary">¿Sigues en el {c.name} o cambias de club?</div>
-            <div className="text-xs text-text-muted mt-0.5">{offers.length ? 'Estas son las ofertas que te han llegado para la próxima temporada. Elige una o quédate.' : 'Esta vez no te ha llegado ninguna oferta: seguirás en tu club.'}</div>
+            <div className="text-xs text-text-muted mt-0.5">{offers.length ? 'Estas son las ofertas que te han llegado para la próxima temporada. Elige una, quédate o elige cualquier otro club.' : 'Esta vez no te ha llegado ninguna oferta, pero puedes elegir cualquier club.'}</div>
           </div>
           <ul className="divide-y divide-border-default">
             <li>
@@ -108,7 +173,27 @@ export default function Season() {
                 </li>
               )
             })}
+            {chosenOther && (
+              <li>
+                <button type="button" onClick={() => setAnyOpen(true)} data-testid="club-elegido" className="w-full px-5 py-3 flex items-center gap-3 text-left bg-accent/[0.08]">
+                  <Crest id={chosenOther.id} className="w-9 h-9" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold text-text-primary truncate">{chosenOther.name}</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-text-muted min-w-0"><Flag code={COUNTRIES[chosenOther.country]?.flag} /><span className="truncate">{LEAGUE_BY_ID[(state.pendingMoves || []).find((m) => m.club === chosenOther.id)?.to || chosenOther.league]?.name} · elegido por ti · nivel {Math.round(ratingValue(state, chosenOther.id))}</span></span>
+                  </span>
+                  <span className="w-5 h-5 rounded-full border-2 shrink-0 border-accent bg-accent" />
+                </button>
+              </li>
+            )}
+            <li>
+              <button type="button" onClick={() => setAnyOpen(true)} data-testid="cualquier-club" className="w-full px-5 py-3 flex items-center gap-3 text-left hover:bg-surface-700/40">
+                <span className="w-9 h-9 rounded-full border border-border-strong bg-surface-700 flex items-center justify-center shrink-0"><SearchIcon className="w-4 h-4 text-accent" /></span>
+                <span className="flex-1 min-w-0"><span className="block font-semibold text-text-primary">Elegir otro club</span><span className="block text-[11px] text-text-muted">El que tú quieras: cualquier club de cualquier país y categoría</span></span>
+                <span className="text-text-muted text-lg leading-none">›</span>
+              </button>
+            </li>
           </ul>
+          {anyOpen && <AnyClubModal selected={next?.id} onClose={() => setAnyOpen(false)} onPick={(id) => { pickClub(id); setAnyOpen(false) }} />}
           {next && <div className="px-5 py-2.5 border-t border-border-default text-[12px] text-accent-gold">Al empezar la temporada {seasonLabel(state.seasonYear + 1)} dejarás el {c.name} y entrenarás al {next.name}.</div>}
         </div>
       )}
