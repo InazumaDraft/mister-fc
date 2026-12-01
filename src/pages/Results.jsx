@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react'
 import { useGame } from '../store'
 import { PageTitle, Card, CardLink, Flag, Chip, cx, Button, Segmented, Empty, ChevronLeft, ChevronRight, BallIcon, TrophyIcon, Picker } from '../components/ui'
 import { ResultRow } from '../components/RoundResults'
-import { clubFixtures, compName, roundLabel, userLeague, COUNTRIES, LEAGUES, LEAGUE_BY_ID } from '../game/career'
+import { clubFixtures, compName, roundLabel, userLeague, friendlyCircle, COUNTRIES, LEAGUES, LEAGUE_BY_ID } from '../game/career'
+import { PRE_ID } from '../game/world/season'
+import { ratingValue } from '../game/world/squads'
 import { fixturesOnDate } from '../game/world/comps'
 import { CONFEDERATIONS } from '../game/world/data'
 import { fmtDateWeek, fmtDateLong } from '../game/utils'
@@ -41,9 +43,23 @@ export default function Results() {
   const [country, setCountry] = useState('')
   const [date, setDate] = useState(null)
   const [limit, setLimit] = useState(12)
+  const [preLimit, setPreLimit] = useState(30) // amistosos de pretemporada: hay unos 2.000 cada sábado en todo el mundo
   const meta = useMemo(() => Object.fromEntries(Object.keys(state.comps).map((id) => [id, compMeta(state, id)])), [state])
   const mine = useMemo(() => new Set(clubFixtures(state, state.clubId).map((f) => f.comp)), [state])
+  // amistosos de pretemporada (no son una competición): se filtran partido a partido. «Tus competiciones»: el tuyo y
+  // los de los equipos de tu liga (o de tu grupo); «Tu país»: los de clubes de tu país; en el mundo, por país o
+  // confederación de cualquiera de los dos clubes
+  const circle = useMemo(() => friendlyCircle(state), [state])
+  const passFriendly = useMemo(() => (f) => {
+    if (scope === 'mine') return circle.has(f.h) || circle.has(f.a)
+    const cs = [state.clubs[f.h]?.country, state.clubs[f.a]?.country]
+    if (scope === 'country') return cs.includes(me.country)
+    if (country) return cs.includes(country)
+    if (conf) return cs.some((x) => COUNTRIES[x]?.conf === conf)
+    return true
+  }, [state, scope, circle, me, country, conf])
   const pass = useMemo(() => (id) => {
+    if (id === PRE_ID) return true
     const m = meta[id]
     if (!m) return false
     if (scope === 'mine') return mine.has(id)
@@ -52,10 +68,10 @@ export default function Results() {
     if (conf) return m.conf === conf
     return true
   }, [meta, mine, scope, conf, country, me])
-  const dates = useMemo(() => [...new Set(state.fixtures.filter((f) => pass(f.comp)).map((f) => f.date))].sort(), [state, pass])
+  const dates = useMemo(() => [...new Set(state.fixtures.filter((f) => pass(f.comp) && (f.comp !== PRE_ID || passFriendly(f))).map((f) => f.date))].sort(), [state, pass, passFriendly])
   // por defecto, el último día con partidos jugados (o el próximo con partidos si aún no ha empezado nada)
   const def = useMemo(() => {
-    for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= state.date && fixturesOnDate(state, dates[i]).some((f) => f.r && pass(f.comp))) return dates[i]
+    for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= state.date && fixturesOnDate(state, dates[i]).some((f) => f.r && pass(f.comp) && (f.comp !== PRE_ID || passFriendly(f)))) return dates[i]
     return dates.find((d) => d >= state.date) || dates[dates.length - 1] || state.date
   }, [state, dates, pass])
   const d = date && dates.includes(date) ? date : def
@@ -64,13 +80,22 @@ export default function Results() {
     const m = new Map()
     for (const f of fixturesOnDate(state, d)) {
       if (!pass(f.comp) || !state.clubs[f.h] || !state.clubs[f.a]) continue
+      if (f.comp === PRE_ID && !passFriendly(f)) continue
       if (!m.has(f.comp)) m.set(f.comp, [])
       m.get(f.comp).push(f)
     }
+    // amistosos: el tuyo primero y luego los de los clubes más fuertes
+    const isMine = (f) => (f.h === state.clubId || f.a === state.clubId ? 1 : 0)
+    const str = new Map()
+    const strength = (f) => {
+      if (!str.has(f.id)) str.set(f.id, Math.max(ratingValue(state, f.h), ratingValue(state, f.a)))
+      return str.get(f.id)
+    }
+    const order = (id, fs) => (id === PRE_ID ? fs.sort((a, b) => isMine(b) - isMine(a) || strength(b) - strength(a) || a.id - b.id) : fs.sort((a, b) => (a.group ?? 0) - (b.group ?? 0) || a.id - b.id))
     return [...m.entries()]
-      .map(([id, fs]) => ({ id, fs: fs.sort((a, b) => (a.group ?? 0) - (b.group ?? 0) || a.id - b.id), mine: mine.has(id), home: meta[id]?.country === me.country, order: meta[id]?.order ?? 999 }))
+      .map(([id, fs]) => ({ id, fs: order(id, fs), mine: mine.has(id), home: meta[id]?.country === me.country, order: meta[id]?.order ?? 999 }))
       .sort((a, b) => b.mine - a.mine || b.home - a.home || a.order - b.order)
-  }, [state, d, pass, mine, meta, me])
+  }, [state, d, pass, passFriendly, mine, meta, me])
   const nMatches = groups.reduce((a, g) => a + g.fs.length, 0)
   const nPlayed = groups.reduce((a, g) => a + g.fs.filter((f) => f.r).length, 0)
   const nGoals = groups.reduce((a, g) => a + g.fs.reduce((x, f) => x + (f.r ? f.r.hs + f.r.as : 0), 0), 0)
@@ -79,7 +104,7 @@ export default function Results() {
     return [...set].filter((c) => COUNTRIES[c] && (!conf || COUNTRIES[c].conf === conf)).sort((a, b) => COUNTRIES[a].name.localeCompare(COUNTRIES[b].name, 'es'))
   }, [meta, conf])
   const go = (tab, id) => navigate('competiciones/' + tab, id !== userLeague(state) ? { c: id } : undefined)
-  const pick = (v) => { setDate(v); setLimit(12) }
+  const pick = (v) => { setDate(v); setLimit(12); setPreLimit(30) }
   const sel = 'rounded-lg bg-surface-800 border border-border-strong text-xs text-text-body px-2.5 py-2 min-w-0 max-w-full'
   const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
   const dayOptions = dates.map((x) => ({ value: x, label: fmtDateWeek(x) + (x === state.date ? ' · hoy' : ''), group: `${MONTHS[Number(x.slice(5, 7)) - 1]} ${x.slice(0, 4)}` }))
@@ -104,10 +129,10 @@ export default function Results() {
           <button type="button" disabled={k < 0 || k >= dates.length - 1} onClick={() => pick(dates[k + 1])} className="w-10 h-10 rounded-xl border border-border-strong flex items-center justify-center text-text-secondary hover:bg-surface-700 disabled:opacity-30" aria-label="Día siguiente"><ChevronRight className="w-4 h-4" /></button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented size="sm" value={scope} onChange={(v) => { setScope(v); setDate(null); setLimit(12) }} options={[{ id: 'mine', label: 'Tus competiciones' }, { id: 'country', label: 'Tu país' }, { id: 'world', label: 'Todo el mundo' }]} />
+          <Segmented size="sm" value={scope} onChange={(v) => { setScope(v); setDate(null); setLimit(12); setPreLimit(30) }} options={[{ id: 'mine', label: 'Tus competiciones' }, { id: 'country', label: 'Tu país' }, { id: 'world', label: 'Todo el mundo' }]} />
           {scope === 'world' && <>
-            <Picker label="Confederación" title="Confederación" value={conf} options={confOptions} onChange={(v) => { setConf(v); setCountry(''); setDate(null); setLimit(12) }} className={sel} />
-            <Picker label="País" title="País" value={country} options={countryOptions} onChange={(v) => { setCountry(v); setDate(null); setLimit(12) }} className={sel} />
+            <Picker label="Confederación" title="Confederación" value={conf} options={confOptions} onChange={(v) => { setConf(v); setCountry(''); setDate(null); setLimit(12); setPreLimit(30) }} className={sel} />
+            <Picker label="País" title="País" value={country} options={countryOptions} onChange={(v) => { setCountry(v); setDate(null); setLimit(12); setPreLimit(30) }} className={sel} />
           </>}
           {date && date !== def && <Button size="sm" variant="secondary" onClick={() => pick(null)}>Última jornada</Button>}
           <span className="ml-auto text-[11px] text-text-muted">{nMatches} partidos · {groups.length} competiciones{nPlayed ? ` · ${nGoals} goles` : ''}</span>
@@ -119,7 +144,9 @@ export default function Results() {
             const m = meta[g.id]
             const comp = state.comps[g.id]
             const subs = []
-            for (const f of g.fs) {
+            const friendly = comp.kind === 'friendly'
+            const shown = friendly ? g.fs.slice(0, preLimit) : g.fs
+            for (const f of shown) {
               const label = roundLabel(state, f)
               if (!subs.length || subs[subs.length - 1].label !== label) subs.push({ label, fs: [] })
               subs[subs.length - 1].fs.push(f)
@@ -129,9 +156,9 @@ export default function Results() {
                 title={<span className="flex items-center gap-2 min-w-0">
                   {m?.country ? <Flag code={COUNTRIES[m.country]?.flag} className="w-5 h-3.5" /> : <TrophyIcon className="w-4 h-4 text-accent shrink-0" />}
                   <span className="font-heading text-[15px] font-semibold text-text-primary truncate">{compName(state, g.id)}</span>
-                  {g.mine && <Chip color="green">Tu competición</Chip>}
+                  {g.mine && !friendly && <Chip color="green">Tu competición</Chip>}
                 </span>}
-                action={<span className="flex items-center gap-3 shrink-0">
+                action={friendly ? <span className="text-[11px] text-text-muted shrink-0" data-testid="amistosos-total">{g.fs.length.toLocaleString('es-ES')} partidos</span> : <span className="flex items-center gap-3 shrink-0">
                   {comp.kind !== 'po' && <CardLink onClick={() => go('clasificacion', g.id)}>{comp.kind === 'league' ? 'Clasificación' : comp.kind === 'cup' || comp.kind === 'super' ? 'Cuadro' : 'Fases'}</CardLink>}
                   <CardLink onClick={() => go('resultados', g.id)}>Jornadas</CardLink>
                 </span>}>
@@ -141,6 +168,9 @@ export default function Results() {
                     <div className="divide-y divide-border-default">{s.fs.map((f) => <ResultRow key={f.id} f={f} onOpen={(x) => setModal({ type: 'report', fixtureId: x.id })} />)}</div>
                   </div>
                 ))}
+                {friendly && g.fs.length > shown.length && (
+                  <div className="p-3 text-center border-t border-border-default"><Button size="sm" variant="secondary" onClick={() => setPreLimit(preLimit + 60)} data-testid="mas-amistosos">Ver más amistosos ({(g.fs.length - shown.length).toLocaleString('es-ES')})</Button></div>
+                )}
               </Card>
             )
           })}

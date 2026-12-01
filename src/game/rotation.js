@@ -42,6 +42,7 @@ function schedule(st, f, clubId) {
 // importancia de un partido (para reservar titulares antes de uno más importante)
 function weight(st, f) {
   const { kind, left } = stageInfo(st, f)
+  if (kind === 'friendly') return 0
   if (kind === 'super' || kind === 'intl' || kind === 'po') return 3
   if (kind === 'cont') return left != null ? 3 : 2
   if (kind === 'cup') return left != null && left <= 1 ? 3 : left === 2 ? 2 : 1
@@ -56,6 +57,8 @@ export function rotationPlan(st, f, clubId) {
   const R = plan.rnd
   const { kind, left } = stageInfo(st, f)
   plan.kind = kind
+  // amistoso de pretemporada: se prueba a medio equipo, al portero suplente y a los jóvenes
+  if (kind === 'friendly') { plan.k = 2 + Math.floor(R() * 4); plan.gk = R() < 0.5; plan.youth = 3; return plan }
   if (!kind || kind === 'super' || kind === 'intl' || kind === 'po' || kind === 'nt') return plan
   const opp = f.h === clubId ? f.a : f.h
   const myR = ratingValue(st, clubId), opR = st.clubs[opp] ? ratingValue(st, opp) : myR

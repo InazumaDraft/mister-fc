@@ -4,7 +4,7 @@ import { useGame } from '../store'
 import { PageTitle, Tabs, Crest, FormChips, cx, Card, ChevronLeft, ChevronRight, Flag, Empty, TrophyIcon, Picker } from '../components/ui'
 import { ZoneLegend, ResultScore, zoneForRow, ZONE_STYLE } from '../components/widgets'
 import { leaders, avgRating, compLeaders, compName, roundLabel, userLeague, COUNTRIES, LEAGUES, LEAGUE_BY_ID, LEAGUES_BY_COUNTRY, CONT, seasonLabel } from '../game/career'
-import { finalTable, leagueZones, coefRanking, uefaPlaces, groupRanked, poLosers } from '../game/world/season'
+import { finalTable, leagueZones, coefRanking, groupRanked, poLosers } from '../game/world/season'
 import { groupTable, combinedTable, fixturesOfComp, fxById } from '../game/world/comps'
 import { fmtDateWeek, fmtDateShort, goalMinute } from '../game/utils'
 import { CONFEDERATIONS } from '../game/world/data'
@@ -693,43 +693,35 @@ function World({ open }) {
 }
 
 // ───────────── Coeficientes UEFA ─────────────
+// Como en World Soccer Champs: el total de cada país y, al lado, los puestos que ha subido o bajado (+1, +2, -2…)
 function Coefficients() {
   const { state } = useGame()
   const rows = coefRanking(state)
   const my = state.clubs[state.clubId].country
-  const eps = new Set(rows.slice().sort((a, b) => b.cur - a.cur).filter((r) => r.cur > 0).slice(0, 2).map((r) => r.code))
-  const Y = state.seasonYear
-  const cols = [Y - 4, Y - 3, Y - 2, Y - 1].map((y) => seasonLabel(y))
-  const nextLabel = seasonLabel(Y + 1)
   return (
-    <div className="space-y-4">
-      <Card title="Cómo funciona">
-        <p className="text-sm text-text-secondary leading-relaxed">El ranking suma los puntos de los clubes de cada país en las cinco últimas temporadas (la actual incluida) dividiendo cada temporada entre los clubes participantes: 2 puntos por victoria y 1 por empate (la mitad en las rondas previas), bonus por jugar y por la clasificación de la fase liga y por cada ronda eliminatoria superada. Al terminar la temporada, la posición de cada país decide sus plazas para {nextLabel}: los 5 primeros llevan 4 equipos a la Champions, y los dos países con más puntos esta temporada ganan una plaza extra.</p>
-      </Card>
-      <div className="rounded-3xl border border-border-default bg-surface-800 overflow-x-auto">
-        <table className="w-full min-w-[720px]">
+    <div className="space-y-3">
+      <p className="px-1 text-[12px] text-text-muted leading-relaxed">Puntos de las cinco últimas temporadas. Al lado, los puestos que ha subido (+1, +2…) o bajado (-1, -2…) desde que empezó la temporada.</p>
+      <div className="rounded-3xl border border-border-default bg-surface-800 overflow-hidden">
+        <table className="w-full" data-testid="coeficientes">
           <thead className="border-b border-border-default">
             <tr className="text-[11px] font-semibold text-text-muted">
-              <th className="pl-4 pr-2 py-2.5 text-left w-10">#</th><th className="px-2 py-2.5 text-left">País</th>
-              {cols.map((c) => <th key={c} className="px-2 py-2.5 text-right">{c}</th>)}
-              <th className="px-2 py-2.5 text-right text-accent">{seasonLabel(Y)}</th>
+              <th className="pl-4 pr-2 py-2.5 text-left w-10">#</th>
+              <th className="px-2 py-2.5 text-left">País</th>
               <th className="px-2 py-2.5 text-right">Total</th>
-              <th className="px-2 py-2.5 text-center pr-4">Plazas {nextLabel}<div className="font-normal text-text-faint">UCL · UEL · UECL</div></th>
+              <th className="pl-1 pr-4 py-2.5 w-12"><span className="sr-only">Puestos</span></th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => {
               const c = COUNTRIES[r.code]
-              const [cl, el, ecl] = uefaPlaces(r.rank)
-              const hist = [...Array(Math.max(0, 4 - r.hist.length)).fill(null), ...r.hist]
               return (
-                <tr key={r.code} className={cx('border-t border-border-default', r.code === my && 'bg-accent/[0.07]')}>
-                  <td className="pl-4 pr-2 py-2 text-sm font-heading font-bold text-text-muted">{r.rank}</td>
-                  <td className="px-2 py-2"><span className="flex items-center gap-2 text-sm text-text-primary"><Flag code={c?.flag} className="w-5 h-3.5" />{c?.name || r.code}{LEAGUES_BY_COUNTRY[r.code]?.length ? null : <span className="text-[10px] text-text-faint">(sin liga)</span>}</span></td>
-                  {hist.map((v, k) => <td key={k} className="px-2 py-2 text-right text-xs tabular-nums text-text-muted">{v != null ? v.toFixed(3).replace('.', ',') : '—'}</td>)}
-                  <td className="px-2 py-2 text-right text-xs tabular-nums text-accent font-semibold">{r.cur.toFixed(3).replace('.', ',')}</td>
+                <tr key={r.code} className={cx('border-t border-border-default', r.code === my && 'bg-accent/[0.07]')} data-testid="coef-fila">
+                  <td className="pl-4 pr-2 py-2 text-sm font-heading font-bold text-text-muted tabular-nums">{r.rank}</td>
+                  <td className="px-2 py-2"><span className="flex items-center gap-2 min-w-0 text-sm text-text-primary"><Flag code={c?.flag} className="w-5 h-3.5 shrink-0" /><span className="truncate">{c?.name || r.code}</span></span></td>
                   <td className="px-2 py-2 text-right text-sm tabular-nums font-heading font-bold text-text-primary">{r.total.toFixed(3).replace('.', ',')}</td>
-                  <td className="px-2 py-2 pr-4 text-center text-xs tabular-nums text-text-body whitespace-nowrap">{cl} · {el} · {ecl}{eps.has(r.code) && <span className="ml-1.5 text-[10px] font-bold text-accent-sky" title="Plaza extra de Champions por rendimiento europeo esta temporada">+1</span>}</td>
+                  <td className="pl-1 pr-4 py-2 text-right text-xs font-bold tabular-nums" data-testid="coef-cambio">
+                    {r.move > 0 ? <span className="text-accent-green">+{r.move}</span> : r.move < 0 ? <span className="text-accent-red">-{-r.move}</span> : null}
+                  </td>
                 </tr>
               )
             })}
@@ -742,7 +734,7 @@ function Coefficients() {
 
 export default function Competition({ tab }) {
   const { state, navigate, route } = useGame()
-  const compId = route.params?.c && state.comps[route.params.c] ? route.params.c : userLeague(state)
+  const compId = route.params?.c && state.comps[route.params.c] && state.comps[route.params.c].kind !== 'friendly' ? route.params.c : userLeague(state)
   const comp = state.comps[compId]
   const go = (t, c = compId) => navigate('competiciones/' + t, c && c !== userLeague(state) ? { c } : undefined)
   const L = LEAGUE_BY_ID[compId]

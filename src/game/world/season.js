@@ -7,7 +7,7 @@ import {
   GL, addFixture, scheduleRR, rrRounds, groupTable, combinedTable, createKORound, resolveTie, drawPairs, drawGroups,
   ladderPlan, swissSchedule, partialSchedule, makeTie, fixturesOfComp, fixturesOfClub, shuffle,
 } from './comps'
-import { ratingValue } from './squads'
+import { ratingValue, squadSize } from './squads'
 import { rand } from '../utils'
 import { buildCups, CUP_ENTRANTS, cupPairs, cupRoundDates, upgradeCups } from './cups'
 import { buildNational, NT_ENTRANTS } from './nations'
@@ -77,10 +77,24 @@ export function coefTotal(st, code) {
   const h = st.coefHist[code] || []
   return h.slice(-4).reduce((a, b) => a + b, 0) + coefCurrent(st, code)
 }
-export function coefRanking(st) {
+// move: puestos que ha subido (+) o bajado (−) desde que empezó la temporada (como en World Soccer Champs), respecto al
+// ranking del primer día de la temporada (st.coefStart, que se guarda al crearla). Partidas de antes, sin ese dato: el
+// de las cuatro temporadas cerradas
+function coefRows(st) {
   return Object.keys(st.coefHist).map((code) => ({ code, total: coefTotal(st, code), cur: coefCurrent(st, code), hist: (st.coefHist[code] || []).slice(-4) }))
     .sort((a, b) => b.total - a.total || b.cur - a.cur)
-    .map((r, i) => ({ ...r, rank: i + 1, places: uefaPlaces(i + 1) }))
+}
+export function coefRanking(st) {
+  const rows = coefRows(st)
+  let base = st.coefStart?.y === st.seasonYear ? st.coefStart.ranks : null
+  if (!base) {
+    const startSum = (code) => (st.coefHist[code] || []).slice(-4).reduce((a, b) => a + b, 0)
+    base = Object.fromEntries(Object.keys(st.coefHist).sort((a, b) => startSum(b) - startSum(a)).map((code, i) => [code, i + 1]))
+  }
+  return rows.map((r, i) => ({ ...r, rank: i + 1, places: uefaPlaces(i + 1), move: (base[r.code] || i + 1) - (i + 1) }))
+}
+function snapshotCoefStart(st) {
+  st.coefStart = { y: st.seasonYear, ranks: Object.fromEntries(coefRows(st).map((r, i) => [r.code, i + 1])) }
 }
 const UEFA_IDS = new Set(['UCL', 'UEL', 'UECL'])
 const KO_BONUS = { UCL: 1.5, UEL: 1, UECL: 0.5 }
@@ -151,7 +165,79 @@ export function buildSeason(st, Y, { first = false, start = null, entrants = nul
   }
   buildCups(st, Y, { first, start: start || `${Y}-07-01`, prev, ent })
   buildNational(st, Y, { first, start: start || `${Y}-07-01` })
+  buildPreseason(st, start || `${Y}-07-01`)
   progressComps(st)
+  snapshotCoefStart(st)
+}
+
+// ───────────── Pretemporada ─────────────
+// Cada club juega tres amistosos antes de que empiece la liga, contra rivales totalmente al azar: de cualquier país y
+// categoría, o del suyo (cualquiera). Se juegan tres sábados, a tres, dos y una semana del arranque de las ligas; si un
+// club tiene un partido oficial pegado a ese día (previas continentales, copa…), su amistoso se mueve uno o dos días.
+// No es una competición: no está en compOrder (no cuenta para el final de temporada), no da títulos, premios ni
+// coeficiente, y no cuenta en las estadísticas, las tarjetas ni las sanciones.
+export const PRE_ID = 'PRE'
+export const isFriendly = (st, f) => st.comps[f?.comp]?.kind === 'friendly'
+// primer día de liga de la temporada y fechas de los tres amistosos
+export function preseasonDates(st) {
+  let first = null
+  for (const id of st.compOrder) {
+    if (st.comps[id]?.kind !== 'league') continue
+    for (const f of fixturesOfComp(st, id)) if (!first || f.date < first) first = f.date
+  }
+  return first ? { league: first, dates: [21, 14, 7].map((d) => addD(first, -d)) } : null
+}
+export function buildPreseason(st, from) {
+  const pd = preseasonDates(st)
+  const dates = pd ? pd.dates.filter((d) => d > from) : []
+  if (!dates.length || st.comps[PRE_ID]) return null
+  const comp = {
+    id: PRE_ID, kind: 'friendly', name: 'Amistosos de pretemporada', short: 'Pretemporada', abbr: 'AMI', rounds: dates.length,
+    stages: [{ type: 'friendly', name: 'Pretemporada', status: 'active', left: 0, groups: [] }], done: false,
+  }
+  st.comps[PRE_ID] = comp
+  const ids = Object.values(st.clubs).filter((c) => (c.league || c.guest) && squadSize(st, c.id) >= 11).map((c) => c.id)
+  if (ids.length < 2) return comp
+  // ¿tiene el club un partido oficial el día antes, ese día o el siguiente?
+  const busy = (id, d) => {
+    const near = [addD(d, -1), d, addD(d, 1)]
+    return fixturesOfClub(st, id).some((f) => f.comp !== PRE_ID && near.includes(f.date))
+  }
+  const dayFor = (x, y, d) => {
+    for (const k of [0, -1, 1, -2, 2]) {
+      const dd = addD(d, k)
+      if (dd <= from || dd >= pd.league) continue
+      if (!busy(x, dd) && !busy(y, dd)) return dd
+    }
+    return d
+  }
+  const met = new Set()
+  const key = (x, y) => (x < y ? `${x}-${y}` : `${y}-${x}`)
+  const game = (x, y, md, d) => {
+    met.add(key(x, y))
+    const [h, a] = rand() < 0.5 ? [x, y] : [y, x]
+    addFixture(st, comp, 0, { md, date: dayFor(x, y, d), h, a })
+  }
+  dates.forEach((d, r) => {
+    // emparejamiento al azar de todos los clubes del mundo (sin repetir rival)
+    const left = shuffle(ids)
+    while (left.length >= 2) {
+      const x = left.pop()
+      let k = left.length - 1
+      while (k >= 0 && met.has(key(x, left[k]))) k--
+      if (k < 0) k = left.length - 1
+      const y = left.splice(k, 1)[0]
+      game(x, y, r + 1, d)
+    }
+    // número impar de clubes: el que sobra juega contra otro cualquiera al día siguiente
+    if (left.length === 1) {
+      const x = left[0]
+      let y = x
+      while (y === x) y = ids[Math.floor(rand() * ids.length)]
+      game(x, y, r + 1, addD(d, 1))
+    }
+  })
+  return comp
 }
 
 // ───────────── Ligas ─────────────

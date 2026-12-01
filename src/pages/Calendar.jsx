@@ -17,7 +17,8 @@ export default function Calendar() {
     if (!g) { g = { key, label: `${capitalize(MONTHS[d.getUTCMonth()])} ${d.getUTCFullYear()}`, items: [] }; groups.push(g) }
     g.items.push(f)
   }
-  const rec = fx.filter((f) => f.r).reduce((a, f) => {
+  // récord y goles: solo partidos oficiales (los amistosos de pretemporada no cuentan)
+  const rec = fx.filter((f) => f.r && state.comps[f.comp]?.kind !== 'friendly').reduce((a, f) => {
     const home = f.h === state.clubId
     const gf = home ? f.r.hs : f.r.as, ga = home ? f.r.as : f.r.hs
     a[gf > ga ? 'w' : gf === ga ? 'd' : 'l']++

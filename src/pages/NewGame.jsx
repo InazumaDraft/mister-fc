@@ -88,7 +88,7 @@ export default function NewGame() {
         <div className="absolute -left-20 -bottom-28 w-[420px] h-[420px] rounded-full bg-accent opacity-[0.10] blur-3xl pointer-events-none" />
         <div className="relative grid lg:grid-cols-[1fr_auto] gap-8 items-end">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-accent/12 text-accent text-xs font-bold px-3 h-7"><span className="w-1.5 h-1.5 rounded-full bg-accent" />Modo Mundo · Temporada 2026/27 · desde el 10 de agosto</span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-accent/12 text-accent text-xs font-bold px-3 h-7"><span className="w-1.5 h-1.5 rounded-full bg-accent" />Modo Mundo · Temporada 2026/27 · desde el 20 de julio</span>
             <h1 className="font-heading text-[40px] leading-[0.98] md:text-[64px] font-bold tracking-tight text-text-primary mt-5">El fútbol mundial,<br />en tu banquillo.</h1>
             <p className="text-text-secondary mt-4 max-w-xl text-[15px] leading-relaxed">Ligas de cinco continentes con su formato real: play-offs, descensos, Apertura y Clausura, Champions, Libertadores… y coeficientes que reparten las plazas europeas.</p>
             <SaveFilePicker onFile={(f) => importCareer(f)} className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent underline underline-offset-4">¿Tienes una copia de tu partida? Cárgala aquí</SaveFilePicker>

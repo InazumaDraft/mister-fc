@@ -10,6 +10,7 @@ import { COUNTRIES, LEAGUES, LEAGUE_BY_ID, CLUB_BASE, basePlayers, LEAGUES_BY_CO
 import {
   buildSeason, progressComps, finalTable, seasonOrder, leagueZones, computeMoves, applyMoves, computeEntrants, initCoefficients,
   coefCurrent, contMatchCoef, HOOKS, CONT, seasonLabel, lowerLeague, upperLeague, groupRanked, groupRows, groupIndexOf, canPromote, seasonSnapshot,
+  buildPreseason, isFriendly, PRE_ID,
 } from './world/season'
 import { ensureNations, refreshSquads, saveNationalState, ntCompDone, NT_BY_FLAG } from './world/nations'
 import { fixturesOnDate, fixturesOfComp, fixturesOfClub, fxById, markPlayed, groupTable, combinedTable, aggregateBefore, tableFrom } from './world/comps'
@@ -20,7 +21,9 @@ import { computeAwards } from './awards'
 import { seasonPrizes, leagueScale } from './prizes'
 import { ensureFacilities, facOf, upgradeFacility, relegationPenalty, aiInvestFacilities, trainMonthly, trainSeason, trainVeteranRelief, academyIntake, FAC_LABEL } from './facilities'
 
-export const START_DATE = '2026-08-10'
+// la partida empieza el lunes siguiente a la final del Mundial 2026: tres semanas y media de mercado y pretemporada
+// (tres amistosos) antes de que arranquen las ligas
+export const START_DATE = '2026-07-20'
 export const SAVE_KEY = 'misterfc:career:v3'
 
 export const CLUB_BY_ID = CLUB_BASE
@@ -102,6 +105,7 @@ export function roundLabel(st, f) {
   if (!comp) return ''
   const s = comp.stages[f.stage]
   if (!s) return ''
+  if (comp.kind === 'friendly') return `Amistoso ${f.md}${comp.rounds > 1 ? ` de ${comp.rounds}` : ''}`
   if (f.round != null) {
     const r = s.rounds[f.round]
     const name = r ? r.name : s.name
@@ -312,8 +316,31 @@ export function newCareer({ clubId, managerName }) {
   club.ledger = []; club.balance = 0; club.fin = {}
   club.lineup = autoLineup(st, clubId, club.formation)
   ensureAcademy(st)
+  preseasonMessage(st)
   welcomeMessages(st)
   return st
+}
+
+// Mensaje con los amistosos de pretemporada del usuario (rivales sorteados al azar en todo el mundo)
+function preseasonMessage(st) {
+  const fs = fixturesOfComp(st, PRE_ID).filter((f) => f.h === st.clubId || f.a === st.clubId).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  if (!fs.length) return
+  const L = LEAGUE_BY_ID[userClub(st).league]
+  const lines = fs.map((f) => {
+    const home = f.h === st.clubId
+    const o = st.clubs[home ? f.a : f.h]
+    const where = [COUNTRIES[o.country]?.name, LEAGUE_BY_ID[o.league]?.name].filter(Boolean).join(', ')
+    return `· ${fmtDateLong(f.date)}: ${home ? 'en casa contra el' : 'en el campo del'} ${o.name}${where ? ` (${where})` : ''}`
+  })
+  pushInbox(st, {
+    from: 'Secretaría técnica', kind: 'league', subject: `Pretemporada: ${fs.length} amistosos`,
+    body: `Antes de que empiece ${L?.name || 'la liga'} jugamos ${fs.length} amistosos de pretemporada contra rivales sorteados al azar:\n${lines.join('\n')}\n\nNo cuentan para las estadísticas ni para las sanciones. Mientras tanto, el mercado de verano sigue abierto.`,
+  })
+}
+// Partidas guardadas antes de la pretemporada (julio de una temporada ya creada): se añaden los amistosos
+export function ensurePreseason(st) {
+  if (!st || st.comps?.[PRE_ID] || st.seasonOver) return
+  if (buildPreseason(st, st.date)) preseasonMessage(st)
 }
 
 function welcomeMessages(st) {
@@ -534,7 +561,8 @@ export function createLiveMatch(st, f) {
   const att = f.neutral ? Math.round(Math.min(st.clubs[f.h].capacity, 60000) * 0.9) : attendanceFor(st, f.h, f.a, undefined, f)
   const m = createMatch({ home, away, players: st.players, venue: f.neutral ? 'Campo neutral' : st.clubs[f.h].stadium, attendance: att, md: f.md, userSide: userHome ? 'home' : 'away' })
   m.attendanceCapacity = st.clubs[f.h].capacity
-  m.compLabel = `${compName(st, f.comp, true)} · ${roundLabel(st, f)}`
+  // (en un amistoso basta con «Amistoso 1 de 3»: con «Pretemporada ·» delante no cabe en el marcador)
+  m.compLabel = isFriendly(st, f) ? roundLabel(st, f) : `${compName(st, f.comp, true)} · ${roundLabel(st, f)}`
   m.comp = f.comp
   const agg = aggregateBefore(st, f)
   const tieTxt = f.ko === 'etseed' ? 'prórroga y, si persiste, pasa el mejor clasificado' : f.ko === 'seed' ? 'pasa el mejor clasificado' : 'prórroga y penaltis'
@@ -590,27 +618,30 @@ export function applyResult(st, f, res) {
   }
   f.r = compact
   extraTime(st, f, compact, aggregateBefore(st, f))
-  const ps = st.pstats[f.comp] || (st.pstats[f.comp] = {})
+  // amistoso de pretemporada: solo cansancio y lesiones (sin estadísticas, tarjetas ni sanciones)
+  const friendly = isFriendly(st, f)
+  const ps = friendly ? null : st.pstats[f.comp] || (st.pstats[f.comp] = {})
   for (const k of ['home', 'away']) {
     const s = res.sides[k]
     const conceded = k === 'home' ? compact.as : compact.hs
     for (const [pidS, mins] of Object.entries(s.minutes)) {
       const p = st.players[pidS]
       if (!p) continue
+      p.fitness = clamp(s.fitness[pidS] ?? p.fitness, 25, 100)
+      if (p.fitness < 100) markActive(st, p)
+      if (friendly) continue
       p.stats.apps++
       bumpP(ps, p.id, 0)
       if (s.starters.includes(Number(pidS))) p.stats.starts++
       p.stats.mins += mins
       const r = s.ratings[pidS]
       if (r) { p.stats.rSum += r; p.stats.rN++ }
-      p.fitness = clamp(s.fitness[pidS] ?? p.fitness, 25, 100)
-      if (p.fitness < 100) markActive(st, p)
       if (p.pos === 'PO' && mins >= 45) {
         p.stats.ga += conceded
         if (conceded === 0 && mins >= 60) p.stats.cs++
       }
     }
-    for (const y of s.yellows) {
+    if (!friendly) for (const y of s.yellows) {
       const p = st.players[y.pid]
       if (!p) continue
       const sentOff = s.reds.some((r) => r.pid === y.pid && r.second)
@@ -619,7 +650,7 @@ export function applyResult(st, f, res) {
       p.yAcc += y.n
       if (p.yAcc >= 5) { p.yAcc -= 5; p.newSusp = (p.newSusp || 0) + 1; p.suspReason = 'Acumulación de 5 amarillas' }
     }
-    for (const r of s.reds) {
+    if (!friendly) for (const r of s.reds) {
       const p = st.players[r.pid]
       if (!p) continue
       p.stats.red++
@@ -637,12 +668,12 @@ export function applyResult(st, f, res) {
         pushNews(st, { kind: 'injury', title: `${p.name}, baja por lesión`, body: `El ${st.clubs[p.club].name} pierde a ${p.short} durante ${weeksText(inj.days)} por ${injArt(inj.name)} ${inj.name.toLowerCase()}.`, clubs: [p.club] })
       }
     }
-    if (res.mvp && res.mvp.side === k) {
+    if (!friendly && res.mvp && res.mvp.side === k) {
       const p = st.players[res.mvp.pid]
       if (p) p.stats.motm++
     }
   }
-  for (const g of compact.g) {
+  if (!friendly) for (const g of compact.g) {
     const p = st.players[g[1]]
     if (p) { p.stats.goals++; bumpP(ps, p.id, 1) }
     const a = g[2] && st.players[g[2]]
@@ -767,10 +798,21 @@ function simDay(st, date, { fast = false, results = null } = {}) {
   if (!fs.length) return []
   const ul = userLeague(st)
   const ugf = fast ? null : userGroupFilter(st, ul)
-  if (!fast) serveSuspensions(st, fs)
+  const official = fs.filter((f) => !isFriendly(st, f))
+  if (!fast) serveSuspensions(st, official)
   for (const f of fs) {
     const pre = results?.[f.id]
     const userMatch = f.h === st.clubId || f.a === st.clubId
+    if (isFriendly(st, f)) {
+      // amistoso de pretemporada: el tuyo con el motor completo (se cansan y se pueden lesionar); los del resto del
+      // mundo, solo el marcador. Ni estadísticas, ni tarjetas, ni moral, ni récord del míster
+      if (pre) applyResult(st, f, pre)
+      else if (!fast && userMatch) applyResult(st, f, simulateFixture(st, f, { userTactics: true }))
+      else f.r = quickSim(st, f).res
+      markPlayed(st, f)
+      if (userMatch) st.lastUserFixture = f.id
+      continue
+    }
     const full = f.comp === ul && (!ugf || f.stage !== ugf.rrIdx || f.group === ugf.gi)
     if (pre) applyResult(st, f, pre)
     else if (!fast && (full || userMatch)) applyResult(st, f, simulateFixture(st, f, { userTactics: userMatch }))
@@ -781,9 +823,9 @@ function simDay(st, date, { fast = false, results = null } = {}) {
     else if (!fast && f.comp === ul) updateMorale(st, f)
     if (!fast && userMatch) afterUserMatch(st, f)
   }
-  if (!fast) newSuspensions(st, fs)
+  if (!fast) newSuspensions(st, official)
   progressComps(st)
-  if (!fast) dayNews(st, fs)
+  if (!fast) dayNews(st, official)
   if (!st.seasonOver && st.compOrder.every((id) => st.comps[id].done)) seasonEnd(st)
   return fs
 }
@@ -850,6 +892,7 @@ export function playUserDay(st, fixtureId, userRes, others = {}) {
 
 // Partidos del mismo día y competición que el del usuario (se ven en directo)
 export function sameDayFixtures(st, f) {
+  if (isFriendly(st, f)) return [] // amistosos de todo el mundo: no se juegan en directo con el tuyo
   return fixturesOnDate(st, f.date).filter((x) => !x.r && x.id !== f.id && x.comp === f.comp)
 }
 
@@ -899,9 +942,24 @@ const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.
 // ───── Jornada de un partido («Resultados de la jornada» tras jugar) ─────
 // Partidos de la misma competición, fase y jornada (o ronda e ida/vuelta) que `f`, también los de otros días
 export function roundFixtures(st, f) {
+  if (isFriendly(st, f)) return friendlyFixtures(st, f.md)
   return fixturesOfComp(st, f.comp)
     .filter((x) => x.stage === f.stage && (f.round != null ? x.round === f.round && x.leg === f.leg : x.round == null && x.md === f.md))
     .sort(byDate)
+}
+// Amistosos de pretemporada que interesan al usuario: el suyo y los de los equipos de su liga (de su grupo en las ligas
+// por grupos), el suyo primero. md: ronda (1, 2, 3); sin md, los de toda la pretemporada
+export function friendlyCircle(st) {
+  const lid = st.clubs[st.clubId]?.league
+  const near = new Set(lid && st.comps[lid] ? currentTable(st, lid).rows.map((r) => r.id) : [])
+  near.add(st.clubId)
+  return near
+}
+export function friendlyFixtures(st, md = null) {
+  const near = friendlyCircle(st)
+  const mine = (x) => (x.h === st.clubId || x.a === st.clubId ? 1 : 0)
+  return fixturesOfComp(st, PRE_ID).filter((x) => (md == null || x.md === md) && (near.has(x.h) || near.has(x.a)))
+    .sort((a, b) => mine(b) - mine(a) || byDate(a, b))
 }
 // Clasificación del grupo de `f` tras su jornada, con los puestos ganados o perdidos respecto a la anterior
 export function roundTable(st, f) {
@@ -2408,5 +2466,6 @@ export function startNextSeason(st) {
   uc.lineup = autoLineup(st, uc.id, uc.lineup?.formation || uc.formation)
   const obj = objectiveInfo(st, uc.id)
   const conts = Object.values(st.comps).filter((x) => x.kind === 'cont' && compHasClub(st, x, uc.id)).map((x) => x.name)
+  preseasonMessage(st)
   pushInbox(st, { from: 'Presidencia', kind: 'board', subject: `Temporada ${seasonLabel(y)}`, body: `Arranca una nueva temporada en ${LEAGUE_BY_ID[uc.league].name}. Objetivo: ${obj.label.toLowerCase()}. Presupuesto de fichajes: ${money(uc.transferBudget)}${board > 0 ? ` (la directiva aporta ${money(board)} nuevos; lo que no gastaste la temporada pasada sigue en el presupuesto)` : ''}.${conts.length ? `\n\nAdemás disputaremos: ${conts.join(', ')}.` : ''}` })
 }

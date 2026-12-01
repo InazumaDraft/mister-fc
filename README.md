@@ -192,8 +192,10 @@ La partida se guarda en IndexedDB (clave `misterfc:career:v3`). Si el navegador 
 
 ## Cómo se empieza
 
-La partida empieza siempre el 10 de agosto de 2026, en pretemporada y con el mercado de verano abierto (el modo «Temporada
-en curso», que aplicaba los resultados reales de LaLiga hasta el 18 de noviembre, se ha quitado).
+La partida empieza siempre el 20 de julio de 2026 (el lunes siguiente a la final del Mundial), en pretemporada y con el
+mercado de verano abierto: casi cuatro semanas para fichar y tres amistosos antes de que arranquen las ligas el 15 de
+agosto (el modo «Temporada en curso», que aplicaba los resultados reales de LaLiga hasta el 18 de noviembre, se ha
+quitado). Las temporadas siguientes empiezan el 1 de julio.
 
 Puedes dirigir cualquier club de cualquiera de las 193 ligas (4.182 clubes y 101.840 jugadores). En las ligas por grupos se elige
 también el grupo.
@@ -234,7 +236,23 @@ también el grupo.
   Conference League con fase liga de 36 equipos y rondas previas, Libertadores, Sudamericana, Copa de Campeones de
   la CONCACAF, Liga de Campeones de la AFC y de la CAF.
 - **Coeficientes UEFA por país** (sistema de 5 temporadas). Cada resultado europeo suma puntos y la clasificación
-  decide cuántas plazas tiene cada país la temporada siguiente.
+  decide cuántas plazas tiene cada país la temporada siguiente. La pantalla del ranking es como la de World Soccer
+  Champs: puesto, país y **total**, y al lado los **puestos que ha subido o bajado** desde que empezó la temporada
+  (+1, +2… en verde; -1, -2… en rojo; nada si sigue igual). El ranking del primer día de cada temporada se guarda
+  (`st.coefStart`, con los 6 puntos de bonificación por jugar la fase liga de la Champions ya incluidos); en las
+  partidas de antes se compara con el de las cuatro temporadas cerradas.
+- **Pretemporada** (`buildPreseason` en `src/game/world/season.js`): **todos los clubes del mundo juegan tres
+  amistosos** antes de que empiece la liga, contra rivales **totalmente al azar** (de cualquier país y categoría, o del
+  suyo: cualquiera), tres sábados a tres, dos y una semana del arranque de las ligas (25 de julio, 1 y 8 de agosto en
+  2026/27; 31 de julio, 7 y 14 de agosto en 2027/28). Si un club tiene un partido oficial pegado a ese día (previas
+  continentales, copa…), su amistoso se mueve uno o dos días. Un mensaje te dice tus tres rivales; tus amistosos se
+  juegan como cualquier partido (en directo o simulados), y los demás se simulan con el marcador y los goleadores. No
+  son una competición: no cuentan para estadísticas, tarjetas, sanciones, moral, récord del míster ni coeficientes, y
+  no dan premios ni títulos (sí cansan y alguien se puede lesionar). En «Resultados» salen como «Amistosos de
+  pretemporada»: con «Tus competiciones», el tuyo y los de los equipos de tu liga (o de tu grupo); con «Tu país», los
+  de los clubes de tu país; con «Todo el mundo» (o filtrando por confederación o país), todos, primero los de los
+  clubes más fuertes, de 30 en 30 con «Ver más amistosos». Las partidas guardadas en julio, antes de la pretemporada,
+  reciben sus amistosos al cargarlas.
 - **Mercado mundial, fichajes como en World Soccer Champs**: cualquier jugador se puede fichar (no hay etiquetas de
   «transferible») y el precio es su **valor de mercado**: «Fichar por X» y es tuyo (el jugador siempre firma; no hay
   salarios, cláusulas ni contratos a la vista). Muy de vez en cuando (1 de cada 10, `EXTRA_ASK_CHANCE`) el club sube el
