@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useGame } from '../store'
 import { Crest, Button, cx, PauseIcon, PlayIcon, FastIcon, SkipIcon, BallIcon, CardIcon, SubIcon, CrossIcon, XIcon, PosBadge, RatingBadge, FitnessBar, Segmented } from '../components/ui'
 import { tick, startSecondHalf, skipToHalfTime, simulateToEnd, displayMinute, eventMinuteLabel, liveStats, doSub, setTactics, subsInfo, canSub, mvpOf, resolveVarNow, autoInjurySub } from '../game/engine'
-import { StadiumBackdrop, Stopwatch, EventTimeline, timelineRows, ShotCast, VarCheck, Reactions, CommentaryBubble, buildUpLine, isBigChance } from '../components/MatchCast'
+import { Stopwatch, EventTimeline, timelineRows, ShotCast, VarCheck, Reactions, CommentaryBubble, buildUpLine, isBigChance } from '../components/MatchCast'
 import { crowd, onCrowdStatus, unlockCrowd } from '../components/crowd'
 import { FORMATIONS, FORMATION_KEYS, MENTALITIES, STYLES, PRESSING, DEFLINES, compatOf, slotPenalty, compatLevel } from '../game/constants'
 import { fmtInt, matchRatingClass, spanText } from '../game/utils'
@@ -383,15 +383,14 @@ export default function LiveMatch() {
   const ctrl = 'shrink-0 inline-flex items-center justify-center gap-1.5 h-11 rounded-xl font-osm text-[16px] font-bold uppercase tracking-wide max-[359px]:tracking-normal transition active:scale-95'
   return (
     <div className="osm-stage fixed inset-0 overflow-hidden select-none">
-      <StadiumBackdrop />
       <section className="relative z-10 flex flex-col h-full" aria-label="Retransmisión">
         {/* Marcador */}
-        <header className="relative z-20 mx-auto w-full max-w-[1120px] px-2 sm:px-4 pt-[max(8px,env(safe-area-inset-top))]">
+        <header className="relative z-20 mx-auto w-full max-w-[1120px] px-2 sm:px-4 pt-[max(8px,var(--top-inset))]">
           <div className="osm-panel relative rounded-[14px] rounded-b-[22px]">
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 px-2.5 sm:px-6 pt-2.5 pb-3 sm:py-3">
               {teamBlock('home')}
               <div className="flex flex-col items-center px-1">
-                <div className="max-w-[46vw] sm:max-w-[360px] text-center leading-tight text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] text-text-muted">{compLabel}</div>
+                <div className="max-w-[46vw] sm:max-w-[360px] text-center leading-tight text-[11px] font-bold uppercase tracking-[0.08em] text-text-secondary">{compLabel}</div>
                 <div key={pop} data-testid="score" className={cx('font-osm font-bold leading-none tabular-nums text-text-primary text-[40px] sm:text-[60px]', pop > 0 && 'animate-goal-pop')}>{ds.home}<span className="mx-1.5 sm:mx-3 text-text-muted">-</span>{ds.away}</div>
                 {m.koNote && <div className="mt-0.5 max-w-[46vw] truncate text-[10px] sm:text-[11px] font-semibold text-accent-gold">{m.koNote}</div>}
               </div>
@@ -463,7 +462,7 @@ export default function LiveMatch() {
 
           {/* final del partido */}
           {ended && (
-            <div className="absolute inset-x-0 bottom-2 sm:bottom-4 z-20 flex justify-center px-3">
+            <div className="absolute inset-x-0 bottom-[max(10px,env(safe-area-inset-bottom))] z-20 flex justify-center px-3">
               <div className="osm-panel osm-bubble-in w-full max-w-[560px] rounded-[24px] p-4 sm:p-5 text-center">
                 <div className={cx('font-osm text-[36px] sm:text-[44px] font-extrabold italic uppercase leading-none', result === 'win' ? 'text-accent-green' : result === 'draw' ? 'text-text-primary' : 'text-accent-red')}>{result === 'win' ? 'Victoria' : result === 'draw' ? 'Empate' : 'Derrota'}</div>
                 {m.summary && <p className="mt-2 text-[13px] sm:text-sm text-text-body leading-snug">{m.summary}</p>}
@@ -478,8 +477,10 @@ export default function LiveMatch() {
         </div>
 
         {/* Controles: saltar · pausa y velocidad · táctica y datos */}
-        <nav className="relative z-20 mx-auto w-full max-w-[1120px] px-2 max-[299px]:px-1.5 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]" aria-label="Controles del partido">
-          {(m.finished || m.phase === 'half_time') && busy ? <div className="h-11" /> : m.phase === 'half_time' ? (
+        {/* al terminar no hay controles: sin esta barra (antes quedaba vacía) la línea de tiempo llega hasta abajo, sin una
+            franja oscura que la cortaba */}
+        {!m.finished && <nav className="relative z-20 mx-auto w-full max-w-[1120px] px-2 max-[299px]:px-1.5 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]" aria-label="Controles del partido">
+          {m.phase === 'half_time' && busy ? <div className="h-11" /> : m.phase === 'half_time' ? (
             <div className="flex items-center justify-between gap-2 max-[359px]:gap-1.5 max-[299px]:gap-1">
               <button type="button" onClick={() => setPanel('subs')} className={cx(ctrl, 'px-3.5 max-[359px]:px-2.5 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')}>Cambios</button>
               <Button size="lg" onClick={startSecond} className="!h-11 shrink-0 max-[359px]:!px-3.5"><PlayIcon className="w-4 h-4" /><span><span className="max-[359px]:hidden">Iniciar </span>2ª parte</span></Button>
@@ -510,8 +511,8 @@ export default function LiveMatch() {
                 <button type="button" onClick={() => setSheet('stats')} className={cx(ctrl, 'w-11 max-[359px]:w-10 max-[299px]:w-9 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Datos del partido"><StatsIcon /></button>
               </div>
             </div>
-          ) : <div className="h-11" />}
-        </nav>
+          ) : null}
+        </nav>}
       </section>
 
       {react && <Reactions key={react.seed} kind={react.kind} seed={react.seed} />}

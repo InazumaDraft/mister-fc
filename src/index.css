@@ -114,11 +114,11 @@
 
 @layer base {
   html { -webkit-tap-highlight-color: transparent; font-size: 14px; background-color: var(--surface-900); }
-  body {
-    min-height: 100vh;
-    font-feature-settings: "ss01", "cv11";
-    background-image: radial-gradient(1100px 520px at 85% -10%, var(--glow), transparent 60%);
-    background-attachment: fixed;
+  /* fondo liso, sin degradados ni resplandores arriba: nada que parezca difuminado */
+  body { min-height: 100vh; font-feature-settings: "ss01", "cv11"; }
+  /* iPhone con el icono nuevo: 100vh incluye la hora y la página se podía mover un poco; dvh es la pantalla visible */
+  @supports (height: 1dvh) {
+    body { min-height: 100dvh; }
   }
   h1, h2, h3, h4 { letter-spacing: -0.015em; }
   /* En pantallas anchas el juego se ve igual que en el móvil, en vertical: una columna centrada con su propio
@@ -135,7 +135,6 @@
          en la tarjeta gráfica, que en algunas pantallas se pintaba desenfocada */
       transform: translateX(0);
       background-color: var(--surface-900);
-      background-image: radial-gradient(520px 360px at 90% -8%, var(--glow), transparent 62%);
       box-shadow: 0 0 0 1px var(--border-strong), 0 0 90px -10px rgba(0, 0, 0, 0.7);
     }
     #app-scroll { height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-600) transparent; }
@@ -153,8 +152,26 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
 @supports (-webkit-touch-callout: none) {
   input, textarea, select { font-size: max(16px, 1em) !important; }
 }
-/* ventanas: como mucho el 92 % de la pantalla visible (dvh: sin contar las barras de Safari) */
-.sheet-max { max-height: 92vh; max-height: 92dvh; }
+/* Margen de arriba de las pantallas (cabecera, marcador del partido, ventanas): la zona de la hora y la cámara.
+   iPhone con el juego en la pantalla de inicio y la página por debajo de la hora (iconos añadidos con la etiqueta
+   «black-translucent», hasta el 30 nov): ahí iOS 26 desenfoca siempre una franja de unos 105 pt desde arriba (la hora y
+   unos 43 pt más) y ninguna página puede quitarla; el marcador y la cabecera quedaban medio borrosos. El contenido
+   empieza por debajo de esa franja (la hora + 46 px y, como poco, 108 px), que solo tiene el fondo liso y no se nota.
+   Si la página empieza por debajo de la hora (inset 0: iconos nuevos, Safari, Android), no se añade nada. */
+:root { --top-inset: env(safe-area-inset-top, 0px); }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    :root {
+      --top-inset: max(calc(env(safe-area-inset-top, 0px) + min(46px, env(safe-area-inset-top, 0px) * 100)), min(108px, env(safe-area-inset-top, 0px) * 100));
+    }
+  }
+}
+/* ventanas: como mucho el 92 % de la pantalla visible (dvh: sin contar las barras de Safari) y nunca por encima del
+   margen de arriba */
+.sheet-max { max-height: 92vh; }
+@supports (height: 1dvh) {
+  .sheet-max { max-height: min(92dvh, calc(100dvh - var(--top-inset) - 8px)); }
+}
 
 /* ───────────── Notas (media) ───────────── */
 .rt {
@@ -289,8 +306,8 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
 .max-h-92d { max-height: 92vh; }
 .min-h-dvh-safe { min-height: 100vh; }
 @supports (height: 1dvh) {
-  .max-h-86d { max-height: 86dvh; }
-  .max-h-92d { max-height: 92dvh; }
+  .max-h-86d { max-height: min(86dvh, calc(100dvh - var(--top-inset) - 8px)); }
+  .max-h-92d { max-height: min(92dvh, calc(100dvh - var(--top-inset) - 8px)); }
   .min-h-dvh-safe { min-height: 100dvh; }
   body { min-height: 100dvh; }
   @media (min-width: 520px) { #root { height: 100dvh; } }
@@ -306,16 +323,10 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
   .osm-stage { overflow: clip; }
   @media (min-width: 520px) { #root { overflow: clip; } }
 }
-.osm-bg { position: absolute; inset: 0; background-size: cover; background-position: center 42%; transform: scale(1.04); filter: grayscale(1) contrast(1.05); }
-.osm-bg::after {
-  content: ''; position: absolute; inset: 0;
-  background:
-    radial-gradient(700px 360px at 88% -6%, var(--glow), transparent 62%),
-    radial-gradient(120% 85% at 50% 40%, color-mix(in oklab, var(--surface-900) 30%, transparent) 0%, color-mix(in oklab, var(--surface-900) 66%, transparent) 62%, color-mix(in oklab, var(--surface-900) 96%, transparent) 100%),
-    linear-gradient(180deg, color-mix(in oklab, var(--surface-900) 74%, transparent) 0%, color-mix(in oklab, var(--surface-900) 44%, transparent) 34%, color-mix(in oklab, var(--surface-900) 50%, transparent) 70%, color-mix(in oklab, var(--surface-900) 90%, transparent) 100%);
-}
+/* fondo del partido: el color liso de los menús (antes, una foto de estadio desenfocada con un resplandor arriba) */
+/* paneles opacos: lo que pasa por detrás (la línea de tiempo bajo el resultado final) no se transparenta como un fantasma */
 .osm-panel {
-  background: color-mix(in oklab, var(--surface-800) 95%, transparent);
+  background: var(--surface-800);
   border: 1px solid var(--border-strong);
   box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }

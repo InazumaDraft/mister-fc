@@ -139,6 +139,26 @@ portada, la nueva partida, las ventanas y el partido en directo):
   `max(11px, env(safe-area-inset-top))` con el color del fondo recortado al texto (que no tiene), así que no se ve ni
   recibe toques, pero WebKit toma ese color para esa zona y no desenfoca. Sigue el tema claro/oscuro. La prueba t74
   simula la búsqueda de WebKit (arriba en el centro, 4 px) en cada pantalla.
+- **iPhone con el juego en la pantalla de inicio (1 dic, noche).** Con la etiqueta
+  `apple-mobile-web-app-status-bar-style` en `black-translucent` (hasta el 30 nov, 22:52) o en `black`, la página va por
+  debajo de la hora y iOS 26 desenfoca siempre unos 105 pt desde arriba: el marcador del partido y la competición se
+  veían borrosos (captura del 1 dic). Ninguna página puede quitar ese desenfoque, y iOS guarda la etiqueta al añadir el
+  icono. Por eso:
+  - `scripts/build_web.mjs` ya **no pone la etiqueta** (lo que pide Apple desde iOS 26): en un icono nuevo la página
+    empieza bajo la hora, que toma el color de `#mfc-edge`, sin desenfoque;
+  - en los **iconos antiguos** (iOS, pantalla de inicio y `env(safe-area-inset-top)` mayor que 0), `--top-inset`
+    (`src/index.css`) baja la cabecera, el marcador del partido, el aviso de actualización y las ventanas hasta
+    `max(hora + 46 px, 108 px)`, por debajo de la franja desenfocada, que solo tiene el fondo liso. En Safari, Android y
+    los iconos nuevos `--top-inset` es `env(safe-area-inset-top)`, como antes. La prueba t77 fuerza 108 px y comprueba
+    que nada empieza más arriba (Chromium y WebKit).
+  - Quitar el icono y volver a añadirlo también lo arregla del todo, pero puede borrar la partida de ese icono: antes,
+    «Más → Copia de seguridad». No hace falta.
+- **Nada difuminado en el fondo:** el partido ya no tiene la foto de estadio desenfocada ni el resplandor verde de arriba
+  a la derecha (ahora es el color liso de los menús), los menús tampoco tienen ese resplandor, los paneles del partido
+  son opacos (la línea de tiempo no se transparenta bajo el resultado final) y la competición del marcador es más clara
+  (11 px, `text-secondary`).
+- **Final del partido:** sin la barra de controles (quedaba vacía), la línea de tiempo llega hasta abajo, sin la franja
+  oscura que la cortaba; el panel del resultado queda por encima de la zona del gesto de inicio.
 - **Sin `backdrop-filter` en ningún dispositivo** (antes solo en `pointer: coarse`: algunos móviles y tabletas con
   lápiz o ratón no lo cumplen y veían borroso lo que pasaba bajo la cabecera, la barra o las ventanas).
 - **Otras causas de borrosidad:** el cronómetro del partido se centra con flex (no con `translate(-50%)`, que lo dejaba

@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Crest, cx, isLightColor } from './ui'
 import { spanText } from '../game/utils'
-import stadiumUrl from '../assets/match/stadium.webp'
 
 // ───────────── utilidades ─────────────
 const clamp01 = (x) => Math.max(0, Math.min(1, x))
@@ -51,11 +50,6 @@ export function buildUpLine(ev, m) {
   const rnd = mulberry32((ev.id || 1) * 97)
   const list = ev.penalty || ev.type === 'penalty_missed' ? BUILD.pen : BUILD.open
   return list[Math.floor(rnd() * list.length)].replace('{p}', m.players[ev.pid]?.name || '').replace('{t}', m.sides[ev.side]?.name || '')
-}
-
-// ───────────── fondo: estadio desenfocado ─────────────
-export function StadiumBackdrop() {
-  return <div className="osm-bg" style={{ backgroundImage: `url(${stadiumUrl})` }} aria-hidden="true" />
 }
 
 // ───────────── cronómetro bajo el marcador ─────────────
@@ -190,7 +184,7 @@ export function EventTimeline({ rows, m, kits }) {
       <div className="osm-line absolute top-0 bottom-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full" aria-hidden="true" />
       {/* hueco final: lo que ocupa el bocadillo de comentarios o, al terminar, el panel del resultado (Datos/Continuar), para
           que la última píldora se pueda ver entera por encima */}
-      <ol className={cx('relative h-full overflow-y-auto scrollbar-hide px-2 sm:px-4 pt-3 space-y-2.5 sm:space-y-3', m.finished ? 'pb-[260px]' : 'pb-44')} aria-label="Eventos del partido">
+      <ol className={cx('relative h-full overflow-y-auto scrollbar-hide px-2 sm:px-4 pt-3 space-y-2.5 sm:space-y-3', m.finished ? 'pb-[calc(260px+env(safe-area-inset-bottom))]' : 'pb-44')} aria-label="Eventos del partido">
         {rows.map((r) => r.kind === 'label' ? (
           <li key={r.id} className="osm-row flex justify-center">
             <span className="osm-panel rounded-full px-3.5 py-1 font-osm text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.08em] text-text-secondary">{LABELS[r.ev.type](r.ev)}</span>

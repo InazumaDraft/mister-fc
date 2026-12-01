@@ -39,7 +39,7 @@ export default function UpdateBanner() {
     location.replace(u.toString())
   }
   return (
-    <div className="fixed z-[88] inset-x-3 top-[calc(env(safe-area-inset-top)+74px)] rounded-2xl border border-accent/40 bg-surface-800/95 glass shadow-[0_12px_40px_-12px_rgba(0,0,0,0.7)] px-4 py-3 animate-slide-up" role="status" data-testid="update-banner">
+    <div className="fixed z-[88] inset-x-3 top-[calc(var(--top-inset)+74px)] rounded-2xl border border-accent/40 bg-surface-800/95 glass shadow-[0_12px_40px_-12px_rgba(0,0,0,0.7)] px-4 py-3 animate-slide-up" role="status" data-testid="update-banner">
       <div className="flex items-center gap-3">
         <span className="w-2.5 h-2.5 rounded-full bg-accent shrink-0 animate-pulse" />
         <div className="min-w-0 flex-1">

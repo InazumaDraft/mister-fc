@@ -22,6 +22,11 @@ run(`node scripts/inject_data.mjs build/web-html/index.html --external build/web
 
 const site = process.env.SITE_URL ? process.env.SITE_URL.replace(/\/?$/, '/') : ''
 const desc = 'Mánager de fútbol con 193 ligas reales de todo el mundo, copas, Champions y selecciones. Gratis en el navegador; tu partida se guarda en tu dispositivo.'
+// Sin apple-mobile-web-app-status-bar-style: es lo que pide Apple desde iOS 26 («the status bar should automatically
+// appear in the same color as the webpage»). Con «black-translucent» (las instalaciones hasta el 30 nov) la página va por
+// debajo de la hora y iOS desenfoca la parte de arriba sin remedio; sin la etiqueta, la página empieza bajo la hora y la
+// franja #mfc-edge le da el color del juego, sin desenfoque. iOS guarda la etiqueta al añadir el icono a la pantalla de
+// inicio: para las instalaciones antiguas, index.css baja el contenido por debajo de la franja desenfocada (--top-inset).
 const head = [
   `<meta name="description" content="${desc}" />`,
   '<link rel="manifest" href="manifest.webmanifest" />',
@@ -29,7 +34,6 @@ const head = [
   '<meta name="mobile-web-app-capable" content="yes" />',
   '<meta name="apple-mobile-web-app-capable" content="yes" />',
   '<meta name="apple-mobile-web-app-title" content="Míster FC" />',
-  '<meta name="apple-mobile-web-app-status-bar-style" content="black" />',
   '<meta property="og:type" content="website" />',
   '<meta property="og:title" content="Míster FC · Mánager de fútbol" />',
   `<meta property="og:description" content="${desc}" />`,

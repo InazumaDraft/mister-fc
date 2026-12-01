@@ -34,7 +34,7 @@ function ThemeToggle({ className }) {
 export function AppBar() {
   const { state, navigate } = useGame()
   return (
-    <div className="pt-[env(safe-area-inset-top)]"><div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
+    <div className="pt-[var(--top-inset)]"><div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
       <Wordmark size="sm" onClick={() => navigate(state ? 'inicio' : 'nueva')} />
       <div className="flex items-center gap-2">
         <span className="hidden md:inline-flex items-center gap-2 text-xs font-semibold text-text-secondary rounded-full border border-border-default px-3 h-8">Mundo · {LEAGUES.length} ligas · {seasonLabel(state)}</span>
@@ -133,7 +133,7 @@ export function TopBar() {
   const today = next && state.date >= next.date
   const windowOpen = transferWindowOpen(state)
   return (
-    <header className="sticky top-0 z-30 bg-surface-900/80 glass border-b border-border-default pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-30 bg-surface-900/80 glass border-b border-border-default pt-[var(--top-inset)]">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center gap-3">
         <button type="button" onClick={() => navigate('inicio')} className="lg:hidden flex items-center gap-2.5 min-w-0" aria-label="Inicio">
           <Crest id={club.id} className="w-8 h-8" />
