@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  SAVE_KEY, refreshBaseNames, addFreeAgents, ensureAcademy, newCareer, standings, currentTable, nextUserFixture, advanceUntilEvent, fixLineup, simulateFixture, createLiveMatch,
+  SAVE_KEY, refreshBaseNames, fixPlayerBirths, addFreeAgents, ensureAcademy, newCareer, standings, currentTable, nextUserFixture, advanceUntilEvent, fixLineup, simulateFixture, createLiveMatch,
   playUserDay, startNextSeason, sameDayFixtures, leaguePos, ensureSeasonPrizes, ensurePreseason,
 } from './game/career'
 import { simulateToEnd, matchResult } from './game/engine'
@@ -29,6 +29,7 @@ function prepareSave(raw) {
   if (!s || s.v !== 2) return null
   s.gameOver = null // ya no hay destituciones: las partidas en las que te habían echado siguen adelante
   try { refreshBaseNames(s) } catch { /* si algo falla, la partida se carga igual con los nombres guardados */ }
+  try { fixPlayerBirths(s) } catch (e) { console.warn('Edades', e) }
   try { addFreeAgents(s) } catch { /* sin agentes libres nuevos: la partida se carga igual */ }
   try { ensureFacilities(s); ensureAcademy(s) } catch (e) { console.warn('Instalaciones', e) }
   try { ensureNations(s); addMissingSeasonComps(s) } catch (e) { console.warn('Selecciones y copas', e) }

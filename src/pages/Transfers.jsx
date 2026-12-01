@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { scrollToEl } from '../lib/scroll'
 import { useGame } from '../store'
 import { PageTitle, Tabs, Card, Crest, RatingBadge, PosBadge, Flag, cx, Button, StarIcon, Empty, Chip, SearchIcon, SummaryCard, Segmented, Picker, FreeAgentCrest, FREE_AGENTS } from '../components/ui'
-import { transferWindowOpen, answerOffer, counterAsk, searchPlayers, userPrice, COUNTRIES, LEAGUES_BY_COUNTRY, LEAGUE_BY_ID } from '../game/career'
+import { transferWindowOpen, answerOffer, counterAsk, searchPlayers, countPlayers, userPrice, COUNTRIES, LEAGUES_BY_COUNTRY, LEAGUE_BY_ID } from '../game/career'
 import { CONFEDERATIONS } from '../game/world/data'
 import { GROUPS, POS_GROUP, POSITIONS } from '../game/constants'
 import { money, fmtDateLong, fmtDateShort, windowAt, nextWindow, windowsOfYear, seasonOf } from '../game/utils'
@@ -18,6 +18,19 @@ function WindowBanner() {
   )
 }
 
+// Media por tramos: «50 a 59» enseña solo jugadores de 50 a 59 de media. Antes era «Media ≥ 50» y, como la lista va de
+// mayor a menor media, se veía igual que sin filtro.
+const OVR_BANDS = [
+  { value: '', label: 'Cualquier media', lo: 0, hi: 99 },
+  { value: '0-39', label: 'Media: menos de 40', lo: 0, hi: 39 },
+  { value: '40-49', label: 'Media: 40 a 49', lo: 40, hi: 49 },
+  { value: '50-59', label: 'Media: 50 a 59', lo: 50, hi: 59 },
+  { value: '60-69', label: 'Media: 60 a 69', lo: 60, hi: 69 },
+  { value: '70-79', label: 'Media: 70 a 79', lo: 70, hi: 79 },
+  { value: '80-99', label: 'Media: 80 o más', lo: 80, hi: 99 },
+]
+const PRICES = [0, 50e3, 100e3, 250e3, 500e3, 1e6, 3e6, 5e6, 10e6, 20e6, 40e6, 70e6, 120e6]
+
 function Market() {
   const { state, openPlayer, setModal, actSync } = useGame()
   const [q, setQ] = useState('')
@@ -29,7 +42,8 @@ function Market() {
   const [club, setClub] = useState(0) // -1 = «Agentes libres», como un equipo más (igual que en World Soccer Champs)
   const [age, setAge] = useState(99)
   const [maxPrice, setMaxPrice] = useState(0)
-  const [minOvr, setMinOvr] = useState(0)
+  const [band, setBand] = useState('')
+  const ob = OVR_BANDS.find((b) => b.value === band) || OVR_BANDS[0]
   const free = club === -1
   const [sort, setSort] = useState('ovr')
   const [limit, setLimit] = useState(50)
@@ -41,7 +55,7 @@ function Market() {
   const clubs = useMemo(() => (league ? Object.values(state.clubs).filter((c) => c.league === league && c.id !== state.clubId).sort((a, b) => a.name.localeCompare(b.name, 'es')) : []), [state, league])
   // Los filtros se preparan arriba y se aplican con «Ver jugadores» (como en World Soccer Champs): la lista no cambia
   // con cada filtro que tocas, solo al pulsar el botón (o al cambiar el orden o el atajo de agentes libres)
-  const draft = { q, group, pos, conf: free ? '' : conf, country: free ? '' : country, league: free ? '' : league, club: free ? 0 : club, maxAge: age, maxPrice, minOvr, free }
+  const draft = { q, group, pos, conf: free ? '' : conf, country: free ? '' : country, league: free ? '' : league, club: free ? 0 : club, maxAge: age, maxPrice, minOvr: ob.lo, maxOvr: ob.hi, free }
   const draftKey = JSON.stringify(draft)
   const [applied, setApplied] = useState(draft)
   const appliedKey = JSON.stringify(applied)
@@ -60,6 +74,10 @@ function Market() {
   }
   const editFilters = () => { setOpen(true); requestAnimationFrame(() => requestAnimationFrame(() => scrollToEl(panelRef.current))) }
   const res = useMemo(() => searchPlayers(state, { ...applied, sort, limit }), [state, appliedKey, sort, limit]) // eslint-disable-line react-hooks/exhaustive-deps
+  // cuántos jugadores saldrán con los filtros elegidos (en el botón «Ver jugadores»): se ve al momento que el filtro hace algo
+  const countKey = useDeferredValue(draftKey)
+  const draftCount = useMemo(() => countPlayers(state, JSON.parse(countKey)), [state, countKey])
+  const appliedBand = OVR_BANDS.find((b) => b.value && b.lo === applied.minOvr && b.hi === applied.maxOvr)
   const chips = [
     applied.q && `«${applied.q}»`,
     applied.free && FREE_AGENTS,
@@ -71,7 +89,7 @@ function Market() {
     applied.pos,
     applied.maxAge < 99 && `Hasta ${applied.maxAge} años`,
     applied.maxPrice > 0 && `Precio ≤ ${money(applied.maxPrice)}`,
-    applied.minOvr > 0 && `Media ≥ ${applied.minOvr}`,
+    appliedBand?.label,
   ].filter(Boolean)
   const nFree = useMemo(() => Object.values(state.players).filter((p) => !p.club).length, [state])
   const list = res.list
@@ -116,12 +134,13 @@ function Market() {
         <Picker label="Edad" title="Edad" className={pk} value={age} onChange={pickReset((v) => setAge(Number(v)))}
           options={[99, 30, 27, 25, 23, 21, 19, 17].map((a) => ({ value: a, label: a === 99 ? 'Cualquier edad' : `Hasta ${a} años` }))} />
         <Picker label="Precio máximo" title="Precio máximo" className={pk} value={maxPrice} onChange={pickReset((v) => setMaxPrice(Number(v)))}
-          options={[0, 1e6, 3e6, 5e6, 10e6, 20e6, 40e6, 70e6, 120e6].map((v) => ({ value: v, label: v ? `Precio ≤ ${money(v)}` : 'Cualquier precio' }))} />
-        <Picker label="Media mínima" title="Media mínima" className={pk} value={minOvr} onChange={pickReset((v) => setMinOvr(Number(v)))}
-          options={[0, 50, 55, 60, 65, 70, 75, 78, 80, 83, 85].map((v) => ({ value: v, label: v ? `Media ≥ ${v}` : 'Cualquier media' }))} />
-        <div className="col-span-2 md:col-span-4 xl:col-span-6 flex items-center gap-2 pt-1">
-          <Button className={cx('flex-1', dirty && 'animate-pulse')} onClick={() => showPlayers()} data-testid="ver-jugadores"><SearchIcon className="w-4 h-4" />Ver jugadores</Button>
-          <Button variant="secondary" onClick={() => { setQ(''); setGroup(''); setPos(''); setConf(''); setCountry(''); setLeague(''); setClub(0); setAge(99); setMaxPrice(0); setMinOvr(0) }}>Limpiar</Button>
+          options={PRICES.map((v) => ({ value: v, label: v ? `Precio ≤ ${money(v)}` : 'Cualquier precio' }))} />
+        <Picker label="Media" title="Media" className={pk} value={band} onChange={pickReset(setBand)}
+          options={OVR_BANDS.map((b) => ({ value: b.value, label: b.label }))} />
+        {/* el número de jugadores alarga el botón: en los móviles más estrechos «Limpiar» pasa debajo (nada se sale) */}
+        <div className="col-span-2 md:col-span-4 xl:col-span-6 flex flex-wrap items-center gap-2 pt-1">
+          <Button className={cx('flex-1 max-w-full', dirty && 'animate-pulse')} onClick={() => showPlayers()} data-testid="ver-jugadores"><SearchIcon className="w-4 h-4" /><span data-testid="ver-jugadores-n">{draftCount === 0 ? 'Ningún jugador' : draftCount === 1 ? 'Ver 1 jugador' : `Ver ${draftCount.toLocaleString('es-ES')} jugadores`}</span></Button>
+          <Button variant="secondary" className="max-[359px]:flex-1" onClick={() => { setQ(''); setGroup(''); setPos(''); setConf(''); setCountry(''); setLeague(''); setClub(0); setAge(99); setMaxPrice(0); setBand('') }}>Limpiar</Button>
         </div>
       </div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -129,9 +148,9 @@ function Market() {
           className={cx('inline-flex items-center gap-2 h-9 pl-1.5 pr-3.5 rounded-full border text-xs font-semibold transition-colors', free ? 'bg-accent-green/15 border-accent-green/50 text-accent-green' : 'border-border-strong text-text-secondary hover:text-text-primary hover:bg-surface-700')}>
           <FreeAgentCrest className="w-6 h-6" />{FREE_AGENTS}<span className="tabular-nums text-text-muted font-medium">{nFree.toLocaleString('es-ES')}</span>
         </button>
-        <div className="flex items-center gap-2 text-xs text-text-muted"><b className="text-text-primary font-semibold" data-testid="total-mercado">{res.total.toLocaleString('es-ES')} jugadores</b> · Ordenar por
-          <Picker label="Ordenar" title="Ordenar por" className={cx(pk, '!w-auto')} value={sort} onChange={pickReset(setSort)}
-            options={[{ value: 'ovr', label: 'Media' }, { value: 'pot', label: 'Potencial' }, { value: 'value', label: 'Valor' }, { value: 'age', label: 'Edad' }, { value: 'name', label: 'Nombre' }]} />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted"><b className="text-text-primary font-semibold whitespace-nowrap" data-testid="total-mercado">{res.total.toLocaleString('es-ES')} jugadores</b><span className="whitespace-nowrap">· Ordenar por</span>
+          <Picker label="Ordenar" title="Ordenar por" className={cx(pk, '!w-auto')} valueClassName="whitespace-nowrap" value={sort} onChange={pickReset(setSort)}
+            options={[{ value: 'ovr', label: 'Media (más alta)' }, { value: 'ovrAsc', label: 'Media (más baja)' }, { value: 'pot', label: 'Potencial' }, { value: 'value', label: 'Valor' }, { value: 'age', label: 'Edad' }, { value: 'name', label: 'Nombre' }]} />
         </div>
       </div>
       {free && <div className="rounded-2xl border border-accent-green/30 bg-accent-green/5 px-4 py-2.5 text-xs text-text-body">Como en World Soccer Champs: los agentes libres no tienen club con el que negociar, pero no salen gratis. Su precio (el de su valor de mercado) es la prima de fichaje, el sueldo y las comisiones, todo junto: lo pagas y el jugador es tuyo.</div>}

@@ -261,12 +261,40 @@ function makeClub(base) {
   }
 }
 
+// Fechas de nacimiento imposibles en los datos (1876, 0000-00-00, 1901-01-01, veteranos retirados hace décadas…): en
+// el mercado salían jugadores de 149 años. Se cambian por una edad creíble a la fecha `date` (entre 21 y 32 años, igual
+// en cada partida; los de menos de 15, 16) y se conserva el día y el mes si eran válidos.
+const BIRTH_RE = /^(19|20)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+export function sanePlayerBirth(birth, id, date, { checkYoung = true } = {}) {
+  const ok = typeof birth === 'string' && BIRTH_RE.test(birth)
+  const a = ok ? ageAt(birth, date) : null
+  if (a != null && a <= 45 && (a >= 15 || !checkYoung)) return birth
+  const h = Math.imul(Number(id) || 7, 2654435761) >>> 0
+  const age = a != null && a < 15 ? 16 : 21 + (h % 12)
+  const md = ok ? birth.slice(5) : `${String(1 + ((h >>> 8) % 12)).padStart(2, '0')}-${String(1 + ((h >>> 16) % 28)).padStart(2, '0')}`
+  return `${Number(date.slice(0, 4)) - age - (md > date.slice(5, 10) ? 1 : 0)}-${md}`
+}
+// Partidas ya empezadas: las mismas edades imposibles se corrigen al abrirlas (solo los jugadores de los datos, que
+// nacieron antes de 1981 o tienen una fecha rota; los canteranos y jugadores nuevos ya tienen fechas buenas)
+export function fixPlayerBirths(st) {
+  let n = 0
+  for (const p of Object.values(st.players)) {
+    const ok = typeof p.birth === 'string' && BIRTH_RE.test(p.birth)
+    if (ok && ageAt(p.birth, START_DATE) <= 45 && ageAt(p.birth, st.date) >= 15) continue
+    p.birth = sanePlayerBirth(p.birth, p.id, st.date)
+    p.age = ageAt(p.birth, st.date)
+    n++
+  }
+  return n
+}
+
 function makePlayer(p, date, rep) {
   const lal = LALIGA_PLAYERS.get(p.id)
+  const birth = sanePlayerBirth(p.birth, p.id, date)
   return {
     ...p,
     ...(lal ? { sec: lal.sec, nat2: lal.nat2, flag2: lal.flag2, last: lal.last, avg: lal.avg } : {}),
-    age: ageAt(p.birth || '1998-01-01', date), fitness: randInt(92, 100), morale: randInt(64, 80),
+    birth, age: ageAt(birth, date), fitness: randInt(92, 100), morale: randInt(64, 80),
     injury: null, susp: 0, yAcc: 0, stats: blankStats(), clause: clauseFor(p, rep),
     scouted: false, joined: null, prevOvr: p.ovr,
   }
@@ -1446,25 +1474,39 @@ export function startScouting(st, pid) {
 }
 
 // Búsqueda en el mercado mundial (todos los jugadores son fichables)
-export function searchPlayers(st, { q = '', pos = '', group = '', league = '', country = '', conf = '', club = 0, minOvr = 0, maxOvr = 99, maxAge = 99, maxPrice = 0, free = false, sort = 'ovr', limit = 120 } = {}) {
+// Filtros del mercado (los mismos para la lista y para el número del botón «Ver jugadores»). La media va por tramos
+// (mínima y máxima): «50 a 59» enseña solo jugadores de 50 a 59 de media.
+function marketFilter(st, { q = '', pos = '', group = '', league = '', country = '', conf = '', club = 0, minOvr = 0, maxOvr = 99, minAge = 0, maxAge = 99, maxPrice = 0, free = false } = {}) {
   const needle = q.trim().toLowerCase()
-  const out = []
-  for (const p of Object.values(st.players)) {
-    if (p.club === st.clubId) continue
-    if (free && p.club) continue
-    if (club && p.club !== club) continue
-    if (p.ovr < minOvr || p.ovr > maxOvr || p.age > maxAge) continue
-    if (pos && p.pos !== pos) continue
-    if (group && POS_GROUP[p.pos] !== group) continue
+  const lo = Number(minOvr) || 0, hi = maxOvr == null ? 99 : Number(maxOvr), aLo = Number(minAge) || 0, aHi = maxAge == null ? 99 : Number(maxAge)
+  return (p) => {
+    if (p.club === st.clubId) return false
+    if (free && p.club) return false
+    if (club && p.club !== club) return false
+    if (p.ovr < lo || p.ovr > hi || p.age < aLo || p.age > aHi) return false
+    if (pos && p.pos !== pos) return false
+    if (group && POS_GROUP[p.pos] !== group) return false
     const c = p.club ? st.clubs[p.club] : null
-    if (league && (!c || c.league !== league)) continue
-    if (country && (!c || c.country !== country)) continue
-    if (conf && (!c || c.conf !== conf)) continue
-    if (needle && !p.name.toLowerCase().includes(needle) && !(c && c.name.toLowerCase().includes(needle))) continue
-    if (maxPrice && userPrice(st, p.id) > maxPrice) continue
-    out.push(p)
+    if (league && (!c || c.league !== league)) return false
+    if (country && (!c || c.country !== country)) return false
+    if (conf && (!c || c.conf !== conf)) return false
+    if (needle && !p.name.toLowerCase().includes(needle) && !(c && c.name.toLowerCase().includes(needle))) return false
+    if (maxPrice && userPrice(st, p.id) > maxPrice) return false
+    return true
   }
-  const key = sort === 'value' ? (p) => -p.value : sort === 'age' ? (p) => p.age : sort === 'pot' ? (p) => -(p.scouted || p.club === st.clubId ? p.pot[1] : 0) : (p) => -p.ovr
+}
+export function countPlayers(st, filters = {}) {
+  const ok = marketFilter(st, filters)
+  let n = 0
+  for (const p of Object.values(st.players)) if (ok(p)) n++
+  return n
+}
+export function searchPlayers(st, filters = {}) {
+  const { sort = 'ovr', limit = 120 } = filters
+  const ok = marketFilter(st, filters)
+  const out = []
+  for (const p of Object.values(st.players)) if (ok(p)) out.push(p)
+  const key = sort === 'value' ? (p) => -p.value : sort === 'age' ? (p) => p.age : sort === 'pot' ? (p) => -(p.scouted || p.club === st.clubId ? p.pot[1] : 0) : sort === 'ovrAsc' ? (p) => p.ovr : (p) => -p.ovr
   if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'es'))
   else out.sort((a, b) => key(a) - key(b) || b.ovr - a.ovr)
   return { total: out.length, list: out.slice(0, limit) }

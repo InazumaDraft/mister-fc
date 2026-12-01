@@ -499,7 +499,7 @@ también el grupo.
   malos** (muy pocas veces, como en World Soccer Champs): además, en los clubes flojos (media del club por debajo de 62)
   sale de vez en cuando un chaval de 16 o 17 años con media de unos 50 y potencial de figura (85-93): unos 5 o 6 cada
   verano en todo el mundo, entre casi 3.000 clubes modestos, y cuestan como cualquier chaval de su media (unos
-  100.000 €). Se encuentran en el mercado con «Hasta 17 años» y «Media ≥ 50» (ordenando por edad), viendo debajo del
+  100.000 €). Se encuentran en el mercado con «Hasta 17 años» y «Media: 50 a 59» o «40 a 49», viendo debajo del
   nombre que juegan en un equipo modesto, y ojeándolos para ver su potencial. Una noticia presenta a las promesas más
   destacadas, y nombra aparte las joyas de los equipos modestos. La ficha de los nuevos talentos lleva la etiqueta
   «Nuevo talento» esa temporada (el potencial, como siempre, solo tras ojearlos). **Potenciales dinámicos**: al crear la partida, el techo de los jóvenes reales (hasta 23 años)
@@ -550,7 +550,18 @@ también el grupo.
   - «Cambiar filtros» los vuelve a abrir; «Limpiar» los quita todos.
   - El precio máximo se aplica a todos los jugadores (antes solo miraba los 4.000 mejores y con precios bajos salía
     casi vacío).
-  - Media mínima desde «Media ≥ 50» (y 55) y edad hasta «Hasta 17 años», para buscar chavales en equipos modestos.
+  - **Media por tramos** (1 dic, noche): «Cualquier media», «menos de 40», «40 a 49», «50 a 59», «60 a 69», «70 a 79»
+    y «80 o más». Antes era una media mínima («Media ≥ 50»): como la lista va de mayor a menor media, se veía igual que
+    sin filtro y parecía que no hacía nada. Se puede ordenar también por «Media (más baja)», para ver primero los de 50.
+  - **El botón dice cuántos jugadores saldrán** («Ver 31.303 jugadores») y cambia en cuanto se elige un filtro
+    (`countPlayers`, el mismo filtro que la lista: `marketFilter` en `career.js`). En los móviles más estrechos
+    «Limpiar» pasa debajo del botón.
+  - Precio máximo desde 50.000 € (50K, 100K, 250K y 500K, para los equipos de categorías bajas) y edad hasta
+    «Hasta 17 años», para buscar chavales en equipos modestos.
+  - **Sin edades imposibles:** 88 jugadores de los datos tenían fechas de nacimiento rotas (1876, 0000-00-00, 1901…) o
+    eran veteranos retirados hace décadas, y salían con 46 a 152 años. `sanePlayerBirth` les pone una edad creíble
+    (21 a 32 años, la misma en cada partida; 16 al de 13) y `fixPlayerBirths` corrige las partidas guardadas al abrirlas.
+  - Prueba t79: cada filtro y varias combinaciones, comprobando cada fila de la lista y el número del botón.
   - En el móvil, debajo del nombre de cada jugador se ve su club con el escudo (la columna «Club» solo cabe en
     pantallas anchas).
 - **Nombres completos** en todos los resultados (goleadores de cada partido, crónicas, notas, alineaciones).
