@@ -63,11 +63,11 @@ function TableView({ rows, zones, title, sub, compact }) {
       <table className="w-full">
         <thead className="border-b border-border-default">
           <tr className="text-[11px] font-semibold text-text-muted">
-            <th className="pl-4 pr-2 py-2.5 text-left w-10">#</th><th className="px-2 py-2.5 text-left">Equipo</th>
-            <th className="px-2 py-2.5 text-center">PJ</th><th className="px-2 py-2.5 text-center">G</th><th className="px-2 py-2.5 text-center">E</th><th className="px-2 py-2.5 text-center">P</th>
+            <th className="pl-3 pr-1.5 sm:pl-4 sm:pr-2 py-2.5 text-left w-10">#</th><th className="px-1.5 sm:px-2 py-2.5 text-left w-full">Equipo</th>
+            <th className="px-1.5 sm:px-2 py-2.5 text-center">PJ</th><th className="px-1.5 sm:px-2 py-2.5 text-center">Pts</th>
+            <th className="px-1.5 sm:px-2 py-2.5 text-center">G</th><th className="px-1.5 sm:px-2 py-2.5 text-center">E</th><th className="px-1.5 sm:px-2 py-2.5 text-center">P</th>
             {!compact && <><th className="px-2 py-2.5 text-center hidden sm:table-cell">GF</th><th className="px-2 py-2.5 text-center hidden sm:table-cell">GC</th></>}
-            <th className="px-2 py-2.5 text-center">DG</th>
-            <th className="px-2 py-2.5 text-center">Pts</th>{!compact && <th className="px-2 py-2.5 text-left hidden md:table-cell pr-4">Forma</th>}
+            <th className="px-1.5 sm:px-2 py-2.5 text-center">DG</th>{!compact && <th className="px-2 py-2.5 text-left hidden md:table-cell pr-4">Forma</th>}
           </tr>
         </thead>
         <tbody>
@@ -77,17 +77,17 @@ function TableView({ rows, zones, title, sub, compact }) {
             const isUser = r.id === state.clubId
             return (
               <tr key={r.id} onClick={() => setModal({ type: 'club', clubId: r.id })} className={cx('border-t border-border-default cursor-pointer transition-colors', isUser ? 'bg-accent/[0.07]' : 'hover:bg-surface-700/40')}>
-                <td className="pl-4 pr-2 py-2">
+                <td className="pl-3 pr-1.5 sm:pl-4 sm:pr-2 py-2">
                   <span title={z?.label} className={cx('w-7 h-7 rounded-full text-xs font-heading font-bold inline-flex items-center justify-center', isUser ? 'bg-accent text-on-accent' : st ? cx('ring-1 ring-inset', st.ring) : 'text-text-muted')}>{r.pos}</span>
                 </td>
-                <td className="px-2 py-2"><div className="flex items-center gap-2.5 min-w-0"><Crest id={r.id} className="w-6 h-6" /><span className={cx('text-sm truncate', isUser ? 'font-bold text-text-primary' : 'text-text-body')}>{state.clubs[r.id]?.name}</span>{state.clubs[r.id]?.reserve && <span className="text-[10px] font-semibold text-text-faint border border-border-strong rounded-full px-1.5" title="Equipo filial: no puede ascender a la categoría de su primer equipo ni por encima">Filial</span>}{r.carry ? <span className="text-[10px] text-text-faint" title="Puntos arrastrados de la fase anterior">({r.carry})</span> : null}</div></td>
-                <td className="px-2 py-2 text-center text-sm tabular-nums text-text-body">{r.pj}</td>
-                <td className="px-2 py-2 text-center text-sm tabular-nums text-text-muted">{r.g}</td>
-                <td className="px-2 py-2 text-center text-sm tabular-nums text-text-muted">{r.e}</td>
-                <td className="px-2 py-2 text-center text-sm tabular-nums text-text-muted">{r.p}</td>
+                <td className="px-1.5 sm:px-2 py-2 w-full max-w-0"><div className="flex items-center gap-2 sm:gap-2.5 min-w-0"><Crest id={r.id} className="w-6 h-6" /><span className={cx('text-sm truncate', isUser ? 'font-bold text-text-primary' : 'text-text-body')}>{state.clubs[r.id]?.name}</span>{state.clubs[r.id]?.reserve && <span className="shrink-0 text-[9px] sm:text-[10px] font-semibold text-text-faint border border-border-strong rounded-full px-1 sm:px-1.5" title="Equipo filial: no puede ascender a la categoría de su primer equipo ni por encima">Filial</span>}{r.carry ? <span className="shrink-0 text-[10px] text-text-faint" title="Puntos arrastrados de la fase anterior">({r.carry})</span> : null}</div></td>
+                <td className="px-1.5 sm:px-2 py-2 text-center text-sm tabular-nums text-text-body">{r.pj}</td>
+                <td className="px-1.5 sm:px-2 py-2 text-center"><span className={cx('font-heading text-base font-bold tabular-nums', isUser ? 'text-accent' : 'text-text-primary')}>{r.pts}</span></td>
+                <td className="px-1.5 sm:px-2 py-2 text-center text-sm tabular-nums text-text-muted">{r.g}</td>
+                <td className="px-1.5 sm:px-2 py-2 text-center text-sm tabular-nums text-text-muted">{r.e}</td>
+                <td className="px-1.5 sm:px-2 py-2 text-center text-sm tabular-nums text-text-muted">{r.p}</td>
                 {!compact && <><td className="px-2 py-2 text-center text-sm tabular-nums text-text-muted hidden sm:table-cell">{r.gf}</td><td className="px-2 py-2 text-center text-sm tabular-nums text-text-muted hidden sm:table-cell">{r.gc}</td></>}
-                <td className="px-2 py-2 text-center text-sm tabular-nums text-text-body">{r.dg > 0 ? '+' : ''}{r.dg}</td>
-                <td className="px-2 py-2 text-center"><span className={cx('font-heading text-base font-bold tabular-nums', isUser ? 'text-accent' : 'text-text-primary')}>{r.pts}</span></td>
+                <td className="px-1.5 sm:px-2 py-2 text-center text-sm tabular-nums text-text-body whitespace-nowrap">{r.dg > 0 ? '+' : ''}{r.dg}</td>
                 {!compact && <td className="px-2 py-2 pr-4 hidden md:table-cell"><FormChips form={r.form} size="sm" /></td>}
               </tr>
             )

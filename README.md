@@ -394,6 +394,11 @@ también el grupo.
   Unai Simón, mejor portero 2026; Cristiano, Modrić, Rodri, Dembélé, Haaland, Mbappé, Courtois, Donnarumma…).
 - **Cambios automáticos** en el directo (Táctica → Sustituciones, o en los datos del partido): el ayudante cambia a
   los cansados y lesionados y, si vas perdiendo, mete más ataque; la táctica sigue siendo tuya. Se recuerda.
+- **Clasificaciones**: # · Equipo · PJ · Pts · G · E · P · (GF · GC en pantallas anchas) · DG · (Forma). Los puntos van
+  justo después de los partidos jugados, en la tabla completa, en las de grupos y en la tabla pequeña de Inicio, del
+  resumen de temporada y de los resultados de la jornada. La columna del equipo se queda con el sitio que sobra y los
+  nombres largos se acortan con «…», así que ninguna columna se sale de la pantalla (antes, en las tablas de grupos del
+  móvil la última columna quedaba cortada).
 - **Mercado con «Ver jugadores»**: los filtros se preparan y la lista se actualiza al pulsar el botón (o Intro en el
   buscador).
   - Al pulsarlo, los filtros se recogen en una barra con lo elegido («DC», «Hasta 21 años», «Precio ≤ €1M»…) y la

@@ -53,26 +53,27 @@ export function StandingRow({ row, isUser, zones, rows, onClick }) {
   const z = zoneForRow(state, zones, row, rows)
   const st = z && ZONE_STYLE[z.kind]
   return (
-    <button type="button" onClick={onClick} className={cx('w-full grid grid-cols-[26px_1fr_26px_26px_26px_34px_34px] gap-1 px-4 items-center text-left relative', isUser ? 'py-2.5 bg-accent/10' : 'py-2 hover:bg-surface-700/40')}>
+    <button type="button" onClick={onClick} className={cx('w-full grid grid-cols-[26px_1fr_22px_30px_22px_22px_22px_30px] gap-1 px-4 items-center text-left relative', isUser ? 'py-2.5 bg-accent/10' : 'py-2 hover:bg-surface-700/40')}>
       <span className={cx('w-[22px] h-[22px] rounded-full text-[11px] font-heading font-bold flex items-center justify-center', isUser ? 'bg-accent text-on-accent' : 'text-text-muted', st && !isUser && 'ring-1 ring-inset', st && !isUser && st.ring)} title={z?.label}>{row.pos}</span>
       <span className="flex items-center gap-2 min-w-0">
         <Crest id={row.id} className="w-5 h-5" />
         <span className={cx('text-xs truncate', isUser ? 'text-text-primary font-semibold' : 'text-text-body')}>{state.clubs[row.id]?.name}</span>
         {row.move ? <span className={cx('shrink-0 text-[9px] font-bold tabular-nums', row.move > 0 ? 'text-accent-green' : 'text-accent-red')} title={row.move > 0 ? `Sube ${row.move}` : `Baja ${-row.move}`}>{row.move > 0 ? '▲' : '▼'}{Math.abs(row.move)}</span> : null}
       </span>
-      <span className="text-[11px] text-center text-text-muted">{row.g}</span>
-      <span className="text-[11px] text-center text-text-muted">{row.e}</span>
-      <span className="text-[11px] text-center text-text-muted">{row.p}</span>
-      <span className="text-[11px] text-center text-text-muted">{row.dg > 0 ? '+' : ''}{row.dg}</span>
-      <span className="text-xs text-right font-heading font-bold text-text-primary">{row.pts}</span>
+      <span className="text-[11px] text-center text-text-muted tabular-nums">{row.pj}</span>
+      <span className={cx('text-xs text-center font-heading font-bold tabular-nums', isUser ? 'text-accent' : 'text-text-primary')}>{row.pts}</span>
+      <span className="text-[11px] text-center text-text-muted tabular-nums">{row.g}</span>
+      <span className="text-[11px] text-center text-text-muted tabular-nums">{row.e}</span>
+      <span className="text-[11px] text-center text-text-muted tabular-nums">{row.p}</span>
+      <span className="text-[11px] text-right text-text-muted tabular-nums">{row.dg > 0 ? '+' : ''}{row.dg}</span>
     </button>
   )
 }
 
 export function StandingHead() {
   return (
-    <div className="grid grid-cols-[26px_1fr_26px_26px_26px_34px_34px] gap-1 px-4 py-2 text-[11px] font-semibold text-text-faint border-b border-border-default">
-      <span>#</span><span>Equipo</span><span className="text-center">G</span><span className="text-center">E</span><span className="text-center">P</span><span className="text-center">DG</span><span className="text-right">Pts</span>
+    <div className="grid grid-cols-[26px_1fr_22px_30px_22px_22px_22px_30px] gap-1 px-4 py-2 text-[11px] font-semibold text-text-faint border-b border-border-default">
+      <span>#</span><span>Equipo</span><span className="text-center">PJ</span><span className="text-center">Pts</span><span className="text-center">G</span><span className="text-center">E</span><span className="text-center">P</span><span className="text-right">DG</span>
     </div>
   )
 }
