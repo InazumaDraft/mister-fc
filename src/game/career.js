@@ -1860,21 +1860,27 @@ export function ensureAcademy(st, reuse = null) {
   const n = academyIntake(facOf(st, c.id).youth)
   const counts = {}
   for (const p of squadOf(st, c.id)) counts[p.pos] = (counts[p.pos] || 0) + 1
+  // muy de vez en cuando llega un «wonderkid», también a la cantera de un equipo flojo
+  const wkAt = n && rand() < WK_ACADEMY(facOf(st, c.id).youth) ? randInt(0, n - 1) : -1
+  let wk = null
   for (let i = 0; i < n; i++) {
     const need = POS_NEED.map(([pos, k]) => [pos, k - (counts[pos] || 0) + rand() * 2.5]).sort((a, b) => b[1] - a[1])[0][0]
     counts[need] = (counts[need] || 0) + 1
     st.youthSeq++
-    const yp = makeYouth(st, c, need, pools, st.youthSeq, { academy: true, ctx })
+    const yp = makeYouth(st, c, need, pools, st.youthSeq, { academy: true, ctx, wonder: i === wkAt })
     yp.club = 0; yp.academy = true; yp.scouted = true
+    if (i === wkAt) wk = yp
     st.academy.list.push(yp)
   }
   st.academy.list.sort((a, b) => b.pot[1] - a.pot[1] || b.ovr - a.ovr)
   if (st.academy.list.length > 14) st.academy.list.length = 14
   const abroad = st.academy.list.filter((p) => p.nat !== (COUNTRIES[c.country]?.name || p.nat)).length
+  // solo se avisa si de verdad destaca (en las grandes canteras ya llegan chavales de ese nivel)
+  if (wk && (wk.pot[1] < 85 || st.academy.list[0] !== wk)) wk = null
   if (n) {
     pushInbox(st, {
-      from: 'Cantera', kind: 'scout', subject: `${n} canteranos nuevos`,
-      body: `Llegan ${n} chavales a la cantera (cantera de ${facOf(st, c.id).youth} ${facOf(st, c.id).youth === 1 ? 'estrella' : 'estrellas'})${abroad ? `; ${abroad === 1 ? 'uno viene' : `${abroad} vienen`} de fuera` : ''}. Puedes verlos y subirlos al primer equipo en «Instalaciones»: cuanto mejor es el canterano, más cuesta subirlo. Los que no subas esta temporada se marcharán cuando empiece la siguiente.${gone.length ? `\n\nSe marchan los que no subiste la temporada pasada: ${gone.join(', ')}.` : ''}`,
+      from: 'Cantera', kind: 'scout', subject: `${n} canteranos nuevos${wk ? ' · ¡hay una joya!' : ''}`,
+      body: `Llegan ${n} chavales a la cantera (cantera de ${facOf(st, c.id).youth} ${facOf(st, c.id).youth === 1 ? 'estrella' : 'estrellas'})${abroad ? `; ${abroad === 1 ? 'uno viene' : `${abroad} vienen`} de fuera` : ''}.${wk ? ` ¡Ojo a ${wk.name} (${wk.age} años, ${wk.pos})! Es una joya de las que salen muy pocas veces: potencial ${wk.pot[0]}-${wk.pot[1]}.` : ''} Puedes verlos y subirlos al primer equipo en «Instalaciones»: cuanto mejor es el canterano, más cuesta subirlo. Los que no subas esta temporada se marcharán cuando empiece la siguiente.${gone.length ? `\n\nSe marchan los que no subiste la temporada pasada: ${gone.join(', ')}.` : ''}`,
       link: { page: 'instalaciones' },
     })
   }
@@ -1978,7 +1984,14 @@ const HEIGHT = { PO: [183, 199], CT: [179, 196], DC: [175, 195] }
 // Jugador inventado: canterano de la cantera del usuario (academy) o nuevo talento de cualquier club del mundo.
 // Nombre al azar con nombres y apellidos reales de su nacionalidad (sin repetir nombre completo), calidad según el
 // nivel del club y las estrellas de su cantera, y de vez en cuando una joya (más en los países con más talento)
-function makeYouth(st, club, pos, pools, seq, { academy = false, ctx = null } = {}) {
+// «Wonderkids» (como en World Soccer Champs, muy pocas veces): un chaval de 15-17 años con media de unos 50 y potencial
+// de figura (85-93). En el resto del mundo salen sobre todo en los equipos flojos (media del club por debajo de
+// WK_CLUB_MAX; en los grandes ya salen promesas de ese nivel): unos pocos cada verano en todo el mundo. En tu cantera
+// lo decide ensureAcademy (WK_ACADEMY), también en un club modesto.
+export const WK_CLUB_MAX = 62
+const WK_WORLD = 0.0016
+const WK_ACADEMY = (stars) => 0.05 + 0.005 * stars
+function makeYouth(st, club, pos, pools, seq, { academy = false, ctx = null, wonder = false } = {}) {
   ctx = ctx || youthContext(st, pools)
   const home = COUNTRIES[club.country]?.name || 'España'
   let nat = home
@@ -2019,6 +2032,11 @@ function makeYouth(st, club, pos, pools, seq, { academy = false, ctx = null } = 
     if (rand() < 0.0015 * stars * Math.sqrt(tal)) hi = clamp(hi + randInt(5, 10), ovr, 93)
     if (rand() < 0.0026 * tal) { hi = Math.max(hi, randInt(78, 88)); ovr = Math.min(Math.max(ovr, randInt(48, 58)), hi) }
     if (rand() < 0.0004 * tal) { hi = randInt(90, 95); ovr = Math.min(Math.max(ovr, randInt(56, 66)), hi) }
+  }
+  if (wonder || (!academy && base < WK_CLUB_MAX && rand() < WK_WORLD * Math.sqrt(tal))) {
+    age = academy ? randInt(15, 16) : randInt(16, 17)
+    ovr = Math.max(ovr, randInt(47, 55))
+    hi = Math.max(hi, randInt(85, 93))
   }
   const Y = st.seasonYear
   const cm = Number(st.date.slice(5, 7)), cd = Number(st.date.slice(8, 10))
@@ -2067,9 +2085,13 @@ function newTalentNews(st, born) {
   if (!born.length) return
   const top = born.filter((p) => p.club !== st.clubId).sort((a, b) => b.pot[1] - a.pot[1] || b.ovr - a.ovr).slice(0, 5)
   if (!top.length) return
+  // los «wonderkids» de los equipos modestos (salen muy pocas veces): se nombran aparte si no están entre los cinco
+  const named = new Set(top.map((p) => p.id))
+  const gems = born.filter((p) => p.club && p.club !== st.clubId && !named.has(p.id) && p.pot[1] >= 85 && p.age <= 17 && ratingValue(st, p.club) < WK_CLUB_MAX).slice(0, 3)
+  const who = (p) => `${p.name} (${p.age} años, ${st.clubs[p.club]?.name})`
   pushNews(st, {
     kind: 'youth', title: `${born.length.toLocaleString('es-ES')} nuevos talentos llegan al fútbol mundial`,
-    body: `Las canteras de todo el mundo presentan a sus nuevas promesas. Los ojeadores destacan a ${top.map((p) => `${p.name} (${p.age} años, ${st.clubs[p.club]?.name})`).join(', ')}.`,
+    body: `Las canteras de todo el mundo presentan a sus nuevas promesas. Los ojeadores destacan a ${top.map(who).join(', ')}.${gems.length ? ` Y en equipos modestos se habla de ${gems.length === 1 ? 'una joya' : 'algunas joyas'}: ${gems.map(who).join(', ')}.` : ''}`,
     clubs: top.slice(0, 2).map((p) => p.club), pid: top[0].id,
   })
 }

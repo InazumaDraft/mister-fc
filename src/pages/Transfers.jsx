@@ -114,11 +114,11 @@ function Market() {
         <Picker label="Posición" title="Posición" className={pk} value={pos} onChange={pickReset(setPos)}
           options={[{ value: '', label: 'Todas las posiciones' }, ...POSITIONS.filter((p) => !group || POS_GROUP[p] === group).map((p) => ({ value: p, label: p, icon: <PosBadge pos={p} size="sm" /> }))]} />
         <Picker label="Edad" title="Edad" className={pk} value={age} onChange={pickReset((v) => setAge(Number(v)))}
-          options={[99, 30, 27, 25, 23, 21, 19].map((a) => ({ value: a, label: a === 99 ? 'Cualquier edad' : `Hasta ${a} años` }))} />
+          options={[99, 30, 27, 25, 23, 21, 19, 17].map((a) => ({ value: a, label: a === 99 ? 'Cualquier edad' : `Hasta ${a} años` }))} />
         <Picker label="Precio máximo" title="Precio máximo" className={pk} value={maxPrice} onChange={pickReset((v) => setMaxPrice(Number(v)))}
           options={[0, 1e6, 3e6, 5e6, 10e6, 20e6, 40e6, 70e6, 120e6].map((v) => ({ value: v, label: v ? `Precio ≤ ${money(v)}` : 'Cualquier precio' }))} />
         <Picker label="Media mínima" title="Media mínima" className={pk} value={minOvr} onChange={pickReset((v) => setMinOvr(Number(v)))}
-          options={[0, 60, 65, 70, 75, 78, 80, 83, 85].map((v) => ({ value: v, label: v ? `Media ≥ ${v}` : 'Cualquier media' }))} />
+          options={[0, 50, 55, 60, 65, 70, 75, 78, 80, 83, 85].map((v) => ({ value: v, label: v ? `Media ≥ ${v}` : 'Cualquier media' }))} />
         <div className="col-span-2 md:col-span-4 xl:col-span-6 flex items-center gap-2 pt-1">
           <Button className={cx('flex-1', dirty && 'animate-pulse')} onClick={() => showPlayers()} data-testid="ver-jugadores"><SearchIcon className="w-4 h-4" />Ver jugadores</Button>
           <Button variant="secondary" onClick={() => { setQ(''); setGroup(''); setPos(''); setConf(''); setCountry(''); setLeague(''); setClub(0); setAge(99); setMaxPrice(0); setMinOvr(0) }}>Limpiar</Button>
@@ -150,7 +150,7 @@ function Market() {
               return (
                 <tr key={p.id} className="player-row border-t border-border-default">
                   <td className="pl-4 pr-2 py-2"><PosBadge pos={p.pos} /></td>
-                  <td className="px-2 py-2 min-w-[160px]"><button type="button" onClick={() => openPlayer(p.id)} className="flex items-center gap-2 text-left group"><Flag code={p.flag} title={p.nat} /><span className="text-sm font-medium text-text-primary group-hover:text-accent truncate">{p.name}</span></button></td>
+                  <td className="px-2 py-2 min-w-[160px]"><button type="button" onClick={() => openPlayer(p.id)} className="flex items-center gap-2 text-left group"><Flag code={p.flag} title={p.nat} /><span className="min-w-0"><span className="block text-sm font-medium text-text-primary group-hover:text-accent truncate">{p.name}</span><span className="md:hidden flex items-center gap-1 text-[11px] text-text-muted truncate" data-testid="club-jugador">{c ? <><Crest id={c.id} className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{c.name}</span></> : <><FreeAgentCrest className="w-3.5 h-3.5 shrink-0" /><span>{FREE_AGENTS}</span></>}</span></span></button></td>
                   <td className="px-2 py-2 hidden md:table-cell">{c ? <span className="flex items-center gap-2 min-w-0"><Crest id={c.id} className="w-5 h-5" /><span className="min-w-0"><span className="block text-xs text-text-body truncate max-w-[150px]">{c.name}</span><span className="block text-[10px] text-text-faint truncate max-w-[150px]">{LEAGUE_BY_ID[c.league]?.short || COUNTRIES[c.country]?.name}</span></span></span> : <span className="flex items-center gap-2 min-w-0"><FreeAgentCrest className="w-5 h-5" /><span className="text-xs text-accent-green font-semibold">{FREE_AGENTS}</span></span>}</td>
                   <td className="px-2 py-2 text-center text-sm text-text-body tabular-nums">{p.age}</td>
                   <td className="px-2 py-2 text-center"><RatingBadge value={p.ovr} size="sm" /></td>

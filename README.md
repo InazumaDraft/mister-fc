@@ -396,7 +396,10 @@ también el grupo.
   mayoría son del país del club, pero no todos**: alguno viene de fuera (de las nacionalidades que más abundan en su
   liga), más en las ligas con muchos extranjeros (hasta el 30 % en la Premier o la Serie A) y muy pocos en las
   categorías modestas (5 %); lo mismo para los nuevos talentos de los clubes de la CPU. Si te quedas con menos de 16
-  jugadores al empezar la temporada, suben solos y gratis los mejores.
+  jugadores al empezar la temporada, suben solos y gratis los mejores. **Muy de vez en cuando llega una joya** (un
+  wonderkid de 15 o 16 años con potencial de 85 a 93), también a la cantera de un equipo flojo: un 5,5 % de las
+  temporadas con 1 estrella y un 10 % con 10 (en las grandes canteras ya llegan chavales de ese nivel); el mensaje de la
+  cantera avisa («¡hay una joya!»).
 - **Premios de fin de temporada** (`src/game/prizes.js`): al acabar la temporada **todos los clubes** cobran premios
   que van **directos al presupuesto de fichajes** (el tuyo, en ese momento; los de la CPU, al empezar la siguiente):
   - **Liga**: según el **puesto final** (en las categorías por grupos, dentro del grupo) y el **nivel de la
@@ -425,9 +428,14 @@ también el grupo.
   demarcación), luego los clubes con menos de 22 jugadores (si hay un agente libre de su nivel, ficha antes a ese) y,
   por último, las promesas del año, hasta mantener estable la población mundial (unos 102.000 jugadores). La calidad
   depende del nivel del club y de las estrellas de su cantera; de vez en cuando sale una joya, también en un club
-  modesto (más en los países con más talento), y muy de vez en cuando una figura generacional. Una noticia presenta a
-  las promesas más destacadas y su ficha lleva la etiqueta «Nuevo talento» esa temporada (el potencial, como siempre,
-  solo tras ojearlos). **Potenciales dinámicos**: al crear la partida, el techo de los jóvenes reales (hasta 23 años)
+  modesto (más en los países con más talento), y muy de vez en cuando una figura generacional. **Wonderkids en equipos
+  malos** (muy pocas veces, como en World Soccer Champs): además, en los clubes flojos (media del club por debajo de 62)
+  sale de vez en cuando un chaval de 16 o 17 años con media de unos 50 y potencial de figura (85-93): unos 5 o 6 cada
+  verano en todo el mundo, entre casi 3.000 clubes modestos, y cuestan como cualquier chaval de su media (unos
+  100.000 €). Se encuentran en el mercado con «Hasta 17 años» y «Media ≥ 50» (ordenando por edad), viendo debajo del
+  nombre que juegan en un equipo modesto, y ojeándolos para ver su potencial. Una noticia presenta a las promesas más
+  destacadas, y nombra aparte las joyas de los equipos modestos. La ficha de los nuevos talentos lleva la etiqueta
+  «Nuevo talento» esa temporada (el potencial, como siempre, solo tras ojearlos). **Potenciales dinámicos**: al crear la partida, el techo de los jóvenes reales (hasta 23 años)
   varía un poco, así que cada mundo tiene sus joyas ocultas y sus decepciones (las grandes promesas ya conocidas
   apenas cambian). **Retiradas** por edad desde los 33 (6 %, 15 %, 28 %, 45 %, 60 %, 75 % y a los 39 todos; las figuras
   aguantan algo más); los que llevan tiempo sin equipo dejan el fútbol antes y la bolsa de agentes libres no pasa de 2.000.
@@ -475,6 +483,9 @@ también el grupo.
   - «Cambiar filtros» los vuelve a abrir; «Limpiar» los quita todos.
   - El precio máximo se aplica a todos los jugadores (antes solo miraba los 4.000 mejores y con precios bajos salía
     casi vacío).
+  - Media mínima desde «Media ≥ 50» (y 55) y edad hasta «Hasta 17 años», para buscar chavales en equipos modestos.
+  - En el móvil, debajo del nombre de cada jugador se ve su club con el escudo (la columna «Club» solo cabe en
+    pantallas anchas).
 - **Nombres completos** en todos los resultados (goleadores de cada partido, crónicas, notas, alineaciones).
 - **Sin confianza de la directiva ni destituciones**: nadie te echa (las partidas guardadas en las que te habían
   destituido siguen adelante); el objetivo de la temporada queda como referencia.
