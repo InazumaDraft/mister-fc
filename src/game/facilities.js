@@ -131,5 +131,5 @@ export const trainMonthly = (st, clubId) => 0.7 + 0.06 * facOf(st, clubId).train
 export const trainSeason = (st, clubId) => 0.75 + 0.05 * facOf(st, clubId).train
 // · Entrenamiento: los veteranos de clubes con 8 estrellas o más pierden algo menos
 export const trainVeteranRelief = (st, clubId) => (facOf(st, clubId).train >= 8 ? 0.35 + 0.1 * (facOf(st, clubId).train - 8) : 0)
-// · Cantera: número de canteranos que llegan cada temporada (1★ 3 · 5★ 5 · 10★ 7)
-export const academyIntake = (stars) => 2 + Math.ceil(stars / 2)
+// · Cantera: canteranos nuevos por temporada (la cantera se renueva entera cada año): 1★ 4 · 5★ 6 · 10★ 8
+export const academyIntake = (stars) => 3 + Math.ceil(stars / 2)

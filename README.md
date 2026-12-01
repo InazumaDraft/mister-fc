@@ -383,10 +383,41 @@ también el grupo.
   12,5 M€ la 10.ª). Cada club empieza con las que le tocan por su categoría y su nivel (las grandes canteras, alguna
   más); los rivales invierten cuando les sobra dinero y no necesitan fichar; al **descender, cada instalación pierde 3
   estrellas**. El entrenamiento acelera la progresión de los jugadores (del 76 % al 130 %) y frena a los veteranos con
-  8 estrellas o más; la cantera da más canteranos cada temporada (de 3 a 7) y con más calidad y potencial. En la ficha
+  8 estrellas o más; la cantera da más canteranos cada temporada (de 4 a 8) y con más calidad y potencial. En la ficha
   de cada club se ven sus estrellas.
-- **Cantera**: cada temporada llegan canteranos de 15 a 17 años; se suben al primer equipo cuando quieras («Subir»), a
-  los 19 se marchan si no han subido, y si te quedas con menos de 16 jugadores suben solos los mejores.
+- **Cantera** (como en World Soccer Champs; `ensureAcademy`, `academyFee` y `promoteProspect` en
+  `src/game/career.js`): cada temporada llega una **hornada nueva** de canteranos de 15 a 17 años (de 4 a 8 según las
+  estrellas) y **los que no subiste se marchan**: la cantera se renueva entera al empezar cada temporada (el mensaje
+  de la cantera dice quién se va y quién llega; con la temporada terminada, «Instalaciones» avisa de que los que no
+  subas se irán). **Subir a uno cuesta dinero**, del presupuesto de fichajes, y **más cuanto mejor es**: el precio
+  sale de su media y, sobre todo, de su potencial (de 1.000 € un chaval del montón a varios millones una joya de un
+  grande; en los clubes modestos nunca pasa de la mitad de su presupuesto habitual, para que una joya siempre se pueda
+  pagar). Cada canterano muestra su precio; «Subir» pide confirmación y se desactiva si no llega el dinero. **La
+  mayoría son del país del club, pero no todos**: alguno viene de fuera (de las nacionalidades que más abundan en su
+  liga), más en las ligas con muchos extranjeros (hasta el 30 % en la Premier o la Serie A) y muy pocos en las
+  categorías modestas (5 %); lo mismo para los nuevos talentos de los clubes de la CPU. Si te quedas con menos de 16
+  jugadores al empezar la temporada, suben solos y gratis los mejores.
+- **Premios de fin de temporada** (`src/game/prizes.js`): al acabar la temporada **todos los clubes** cobran premios
+  que van **directos al presupuesto de fichajes** (el tuyo, en ese momento; los de la CPU, al empezar la siguiente):
+  - **Liga**: según el **puesto final** (en las categorías por grupos, dentro del grupo) y el **nivel de la
+    categoría** (la mediana del presupuesto de sus clubes; una categoría inferior nunca paga más del 70 % de la de
+    arriba): el campeón cobra 1,5 veces ese nivel y el último, una quinta parte. Por ejemplo, en LaLiga 15 M€ el
+    campeón, 5,75 M€ el 10.º y 2 M€ el 20.º; en Segunda 3,1 M€ el campeón; en la Premier 93 M€ el campeón.
+  - **Copa del país** según la ronda a la que llegas (campeón 30 % del nivel de la primera categoría, finalista 18 %,
+    semifinales 10 %, cuartos 5,5 %, octavos 3 %, dieciseisavos 1,6 % y cada ronda anterior la mitad: la Copa del
+    Rey da 3 M€ al campeón y 160.000 € por llegar a dieciseisavos) y **supercopa** (por jugarla, por la final y por
+    ganarla).
+  - **Competiciones continentales y mundiales** (Champions, Europa League, Conference, Libertadores, Sudamericana,
+    Champions de Asia, de África, Concachampions, Supercopa de Europa, Recopa, Intercontinental y Mundial de Clubes):
+    la mitad de los premios reales: por las rondas previas, por la fase de grupos o liga y cada victoria o empate en
+    ella, por cada ronda de eliminatoria a la que llegas y por el título (ganar la Champions, unos 45–50 M€).
+  - El resumen de la temporada muestra «Dinero por premios» línea a línea y el total, y llega un mensaje de
+    «Finanzas» con el detalle. Durante la temporada, «Temporada» dice cuánto cobrarías si la liga acabara hoy.
+  - Lo que **no gastas se queda** en tu presupuesto para la temporada siguiente (antes se perdía el 60 %), y cada
+    verano la directiva aporta dinero nuevo (según el nivel del club, sus ingresos de televisión y si cumpliste el
+    objetivo). Si cambias de club, el nuevo empieza con su presupuesto normal más los premios que ganó él. Los clubes
+    de la CPU empiezan cada verano con lo que les da su directiva (algo menos que antes) más sus premios.
+  - Partidas guardadas con la temporada ya terminada: los premios se cobran al cargarlas.
 - **Nuevos talentos** (jugadores inventados, como en World Soccer Champs; `makeYouth` en `src/game/career.js`): cada
   verano salen unos 4.000 jugadores nuevos de 16 a 19 años en las canteras de todo el mundo, distintos en cada partida
   (nombre y apellido al azar con nombres reales de su nacionalidad, sin repetir nombre completo; casi siempre del país

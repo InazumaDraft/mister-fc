@@ -1,10 +1,10 @@
 // Instalaciones: Entrenamiento y Cantera (1–10 estrellas cada una, se mejoran por separado con dinero) y la cantera del
 // club con los canteranos que se pueden subir al primer equipo.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGame } from '../store'
 import { PageTitle, Card, Button, PosBadge, Flag, RatingBadge, Empty, cx } from '../components/ui'
 import { FAC_MAX, FAC_LABEL, RELEGATION_LOSS, upgradeCost, academyIntake } from '../game/facilities'
-import { upgradeUserFacility, promoteProspect, ensureAcademy, squadOf, ACADEMY_MAX_SQUAD } from '../game/career'
+import { upgradeUserFacility, promoteProspect, ensureAcademy, squadOf, ACADEMY_MAX_SQUAD, academyFee, COUNTRIES } from '../game/career'
 import { money } from '../game/utils'
 
 const STAR = 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z'
@@ -24,7 +24,7 @@ const ICON = {
 }
 const EFFECT = {
   train: (n) => `Los jugadores progresan al ${Math.round((0.7 + 0.06 * n) * 100)} % del ritmo normal${n >= 8 ? ' y los veteranos pierden nivel más despacio' : ''}.`,
-  youth: (n) => `${academyIntake(n)} canteranos nuevos cada temporada, con más calidad y potencial cuantas más estrellas.`,
+  youth: (n) => `${academyIntake(n)} canteranos nuevos cada temporada (la cantera se renueva entera cada año), con más calidad y potencial cuantas más estrellas.`,
 }
 
 function FacilityCard({ k, stars, budget, onUpgrade }) {
@@ -59,6 +59,12 @@ export default function Facilities() {
   useMemo(() => { if (!state.academy || state.academy.club !== c.id || state.academy.season !== state.seasonYear) actSync((s) => ensureAcademy(s)) }, [c.id, state.seasonYear]) // eslint-disable-line react-hooks/exhaustive-deps
   const fac = c.fac || { train: 1, youth: 1 }
   const [confirm, setConfirm] = useState(null)
+  const [asking, setAsking] = useState(null) // canterano que se va a subir (confirmación con el precio)
+  // la confirmación que se abre se coloca a la vista (en el móvil podía quedar debajo de la barra de abajo)
+  const askRef = useRef(null)
+  const confirmRef = useRef(null)
+  useEffect(() => { if (asking) askRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [asking])
+  useEffect(() => { if (confirm) confirmRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [confirm])
   const list = (state.academy?.club === c.id ? state.academy.list : []).slice().sort((a, b) => b.pot[1] - a.pot[1] || b.ovr - a.ovr)
   const squadN = squadOf(state, c.id).length
   const upgrade = (k) => {
@@ -68,8 +74,10 @@ export default function Facilities() {
   }
   const promote = (p) => {
     const r = actSync((s) => promoteProspect(s, p.id))
-    toast(r.ok ? `${p.name} sube al primer equipo.` : r.text, r.ok ? 'success' : 'warn')
+    setAsking(null)
+    toast(r.ok ? `${p.name} sube al primer equipo${r.fee ? ` por ${money(r.fee)}` : ''}.` : r.text, r.ok ? 'success' : 'warn')
   }
+  const country = COUNTRIES[c.country]?.name
   return (
     <div className="max-w-5xl mx-auto px-4 pb-8">
       <PageTitle sub={`${c.name} · presupuesto de fichajes ${money(c.transferBudget)}`}>Instalaciones</PageTitle>
@@ -77,7 +85,7 @@ export default function Facilities() {
         {['train', 'youth'].map((k) => <FacilityCard key={k} k={k} stars={fac[k]} budget={c.transferBudget} onUpgrade={() => setConfirm(k)} />)}
       </div>
       {confirm && (
-        <div data-testid="confirmar-mejora" className="mt-4 rounded-3xl border border-accent/40 bg-accent/[0.06] p-4 flex flex-wrap items-center gap-3">
+        <div ref={confirmRef} data-testid="confirmar-mejora" className="scroll-mb-28 scroll-mt-20 mt-4 rounded-3xl border border-accent/40 bg-accent/[0.06] p-4 flex flex-wrap items-center gap-3">
           <p className="text-sm text-text-body flex-1 min-w-[220px]">¿Mejorar <b className="text-text-primary">{FAC_LABEL[confirm].toLowerCase()}</b> a {fac[confirm] + 1} estrellas por <b className="text-text-primary">{money(upgradeCost(fac[confirm]))}</b>? Se paga del presupuesto de fichajes.</p>
           <Button variant="secondary" size="sm" onClick={() => setConfirm(null)}>Cancelar</Button>
           <Button size="sm" onClick={() => upgrade(confirm)} data-testid="confirmar-mejora-si">Mejorar</Button>
@@ -87,22 +95,40 @@ export default function Facilities() {
 
       <Card className="mt-6" flush title={<span className="flex items-center gap-2">Cantera <span className="text-xs font-normal text-text-muted">· {list.length} canteranos</span></span>}
         action={<span className="text-[11px] text-text-muted">Plantilla: {squadN}/{ACADEMY_MAX_SQUAD}</span>}>
-        {list.length === 0 ? <Empty>No hay canteranos ahora mismo. Cada temporada llegan {academyIntake(fac.youth)} nuevos (más cuantas más estrellas tenga la cantera).</Empty> : (
+        {state.seasonOver && list.length > 0 && (
+          <div className="px-4 py-2.5 border-b border-border-default text-[12px] text-accent-gold">La temporada ha terminado: los canteranos que no subas ahora se marcharán cuando empiece la siguiente y llegarán otros nuevos.</div>
+        )}
+        {list.length === 0 ? <Empty>No hay canteranos ahora mismo. Al empezar la próxima temporada llegarán {academyIntake(fac.youth)} nuevos (más cuantas más estrellas tenga la cantera).</Empty> : (
           <ul className="divide-y divide-border-default" data-testid="cantera">
-            {list.map((p) => (
-              <li key={p.id} className="px-4 py-2.5 flex items-center gap-3">
-                <PosBadge pos={p.pos} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0"><Flag code={p.flag} /><span className="text-sm font-semibold text-text-primary truncate">{p.name}</span></div>
-                  <div className="text-[11px] text-text-muted">{p.age} años · potencial <b className="text-text-secondary">{p.pot[0] === p.pot[1] ? p.pot[1] : `${p.pot[0]}-${p.pot[1]}`}</b></div>
-                </div>
-                <RatingBadge value={p.ovr} size="sm" />
-                <Button size="sm" variant="outline" disabled={squadN >= ACADEMY_MAX_SQUAD} onClick={() => promote(p)} data-testid="subir">Subir</Button>
-              </li>
-            ))}
+            {list.map((p) => {
+              const fee = academyFee(p, state)
+              const afford = (c.transferBudget || 0) >= fee
+              const full = squadN >= ACADEMY_MAX_SQUAD
+              const open = asking === p.id
+              return (
+                <li key={p.id} className={cx('px-4 py-2.5', open && 'bg-accent/[0.05]')} data-testid="canterano">
+                  <div className="flex items-center gap-3">
+                    <PosBadge pos={p.pos} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0"><Flag code={p.flag} /><span className="text-sm font-semibold text-text-primary truncate">{p.name}</span></div>
+                      <div className="text-[11px] text-text-muted">{p.age} años · potencial <b className="text-text-secondary">{p.pot[0] === p.pot[1] ? p.pot[1] : `${p.pot[0]}-${p.pot[1]}`}</b> · <b className={afford ? 'text-text-primary' : 'text-accent-red'} data-testid="precio-canterano">{money(fee)}</b></div>
+                    </div>
+                    <RatingBadge value={p.ovr} size="sm" />
+                    <Button size="sm" variant="outline" disabled={full || !afford} onClick={() => setAsking(open ? null : p.id)} data-testid="subir">Subir</Button>
+                  </div>
+                  {open && (
+                    <div ref={askRef} className="scroll-mb-28 scroll-mt-20 mt-2.5 flex flex-wrap items-center gap-2" data-testid="confirmar-subida">
+                      <p className="text-[12.5px] text-text-body flex-1 min-w-[200px]">¿Subir a <b className="text-text-primary">{p.name}</b> al primer equipo por <b className="text-text-primary">{money(fee)}</b>? Se paga del presupuesto de fichajes ({money(c.transferBudget)}).</p>
+                      <Button variant="secondary" size="sm" onClick={() => setAsking(null)}>Cancelar</Button>
+                      <Button size="sm" onClick={() => promote(p)} data-testid="confirmar-subida-si">Subir por {money(fee)}</Button>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
-        <div className="px-4 py-2.5 border-t border-border-default text-[11px] text-text-muted">Los canteranos crecen cada temporada (más con mejor entrenamiento). A los 19 años, si no han subido, dejan el club. Si te quedas con menos de 16 jugadores, suben solos los mejores.</div>
+        <div className="px-4 py-2.5 border-t border-border-default text-[11px] text-text-muted">Cada temporada llega una hornada nueva de canteranos y se marchan los que no has subido. Subir a uno al primer equipo cuesta dinero (más cuanto mejor es su media y, sobre todo, su potencial) y sale del presupuesto de fichajes. La mayoría son {country ? `de ${country}` : 'del país del club'}, pero alguno viene de fuera. Si te quedas con menos de 16 jugadores, suben solos y gratis los mejores.</div>
       </Card>
       {void openPlayer}
     </div>

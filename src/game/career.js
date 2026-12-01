@@ -2,7 +2,7 @@
 // competiciones, estadísticas, mercado de fichajes, finanzas, bandeja de entrada y noticias.
 import clubsData from '../data/clubs.json'
 import {
-  FORMATIONS, DEFAULT_TACTICS, compatOf, slotOvr, slotPenalty, POS_GROUP, TV_INCOME, COMMERCIAL_INCOME, PRIZE_BY_POS, INJURIES,
+  FORMATIONS, DEFAULT_TACTICS, compatOf, slotOvr, slotPenalty, POS_GROUP, TV_INCOME, COMMERCIAL_INCOME, INJURIES,
 } from './constants'
 import { simulateMatch, matchResult, createMatch, expectedGoals } from './engine'
 import { addDays, ageAt, chance, clamp, daysBetween, money, rand, randInt, pick, windowAt, nextWindow, fmtDateLong, weightedPick, injuryLeft, spanText } from './utils'
@@ -17,6 +17,7 @@ import { squadOf as squadIdx, squadSize, invalidateSquads, ratingValue, setClub,
 import { quickSim, extraTime } from './world/quick'
 import { rotationPlan, restSet, hasRotation, rotationValue } from './rotation'
 import { computeAwards } from './awards'
+import { seasonPrizes, leagueScale } from './prizes'
 import { ensureFacilities, facOf, upgradeFacility, relegationPenalty, aiInvestFacilities, trainMonthly, trainSeason, trainVeteranRelief, academyIntake, FAC_LABEL } from './facilities'
 
 export const START_DATE = '2026-08-10'
@@ -122,11 +123,14 @@ export function pushNews(st, n) {
   st.news.unshift({ id: nextId(st, 'n'), date: st.date, ...n })
   if (st.news.length > 100) st.news.length = 100
 }
-function ledger(st, concept, amount, kind = 'other') {
+// Apunte en las cuentas del club del usuario. Con { budget: true }, el dinero ya entró o salió del presupuesto de
+// fichajes (premios, cantera, instalaciones): solo queda anotado y no vuelve a contar en el saldo de la temporada.
+function ledger(st, concept, amount, kind = 'other', { budget = false } = {}) {
   const c = userClub(st)
-  c.ledger.unshift({ date: st.date, concept, amount, kind })
+  c.ledger = c.ledger || []
+  c.ledger.unshift({ date: st.date, concept, amount, kind, ...(budget ? { budget: true } : {}) })
   if (c.ledger.length > 300) c.ledger.length = 300
-  c.balance += amount
+  if (!budget) c.balance = (c.balance || 0) + amount
   c.fin = c.fin || {}
   c.fin[kind] = (c.fin[kind] || 0) + amount
 }
@@ -144,36 +148,7 @@ export function commercialIncome(st, clubId) {
   if (c.comm != null) return c.comm
   return COMMERCIAL_INCOME[clubId] ?? roundMoney((c.wageBill || 1e6) * 0.7)
 }
-function leaguePrize(st, clubId, pos, n) {
-  const c = st.clubs[clubId]
-  if (c.league === 'ESP1' && n === 20) return PRIZE_BY_POS[pos - 1] || 0
-  const tv = tvIncome(st, clubId)
-  return roundMoney(tv * (0.06 + 0.3 * (1 - (pos - 1) / Math.max(1, n - 1))))
-}
-const CONT_PRIZE = {
-  UCL: { lp: 18.6e6, win: 2.1e6, draw: 0.7e6, ko: [11e6, 12.5e6, 15e6, 18.5e6], title: 6.5e6 },
-  UEL: { lp: 4.3e6, win: 0.45e6, draw: 0.15e6, ko: [1.75e6, 2.5e6, 4e6, 7e6], title: 6e6 },
-  UECL: { lp: 3.2e6, win: 0.4e6, draw: 0.13e6, ko: [0.8e6, 1.3e6, 2e6, 3.5e6], title: 2e6 },
-  LIB: { lp: 3e6, win: 0.33e6, draw: 0, ko: [1.25e6, 1.7e6, 2.3e6, 7e6], title: 16e6 },
-  SUD: { lp: 0.9e6, win: 0.1e6, draw: 0, ko: [0.5e6, 0.6e6, 0.8e6, 2e6], title: 6.5e6 },
-  AFC: { lp: 0.8e6, win: 0.1e6, draw: 0.03e6, ko: [0.7e6, 1e6, 1.5e6, 2.5e6], title: 10e6 },
-  CAF: { lp: 0.7e6, win: 0.08e6, draw: 0.02e6, ko: [0, 0.9e6, 1.2e6, 2e6], title: 4e6 },
-  CCC: { lp: 0.5e6, win: 0.05e6, draw: 0, ko: [0.3e6, 0.5e6, 0.8e6, 1.2e6], title: 5e6 },
-}
-const KO_IDX = { 'Octavos de final': 0, 'Cuartos de final': 1, Semifinales: 2, Final: 3 }
-HOOKS.prize = (st, comp, clubId, kind, extra) => {
-  if (clubId !== st.clubId) return
-  const P = CONT_PRIZE[comp.id]
-  if (!P) return
-  if (kind === 'lp') ledger(st, `${comp.short}: prima por participación`, P.lp, 'prize')
-  else if (kind === 'koWin') {
-    if (extra.name === 'Campeón') return
-    const i = KO_IDX[extra.name]
-    if (i != null && P.ko[i]) ledger(st, `${comp.short}: clasificación para ${extra.name.toLowerCase()}`, P.ko[i], 'prize')
-  } else if (kind === 'title') {
-    ledger(st, `${comp.short}: premio de campeón`, P.title, 'prize')
-  }
-}
+// Los premios (liga, copas y competiciones continentales) se cobran al acabar la temporada: ver payPrizes y prizes.js
 HOOKS.compDone = (st, comp) => {
   const qualified = comp.kind === 'nt' ? ntCompDone(st, comp) : []
   if (st.fast) return
@@ -347,7 +322,7 @@ function welcomeMessages(st) {
   const L = LEAGUE_BY_ID[c.league]
   pushInbox(st, {
     from: 'Presidencia', kind: 'board', subject: `Bienvenido al ${c.name}, ${st.manager.name}`,
-    body: `En nombre de la directiva, te damos la bienvenida al banquillo del ${c.full || c.name}. Arrancamos juntos la temporada ${seasonLabel(st.seasonYear)} de ${L.name}.\n\nNuestro objetivo para esta temporada es claro: ${obj.label.toLowerCase()}. Dispones de un presupuesto de fichajes de ${money(c.transferBudget)}.\n\nLa afición del ${c.stadium} confía en ti. ¡Mucha suerte!`,
+    body: `En nombre de la directiva, te damos la bienvenida al banquillo del ${c.full || c.name}. Arrancamos juntos la temporada ${seasonLabel(st.seasonYear)} de ${L.name}.\n\nNuestro objetivo para esta temporada es claro: ${obj.label.toLowerCase()}. Dispones de un presupuesto de fichajes de ${money(c.transferBudget)}. Al acabar la temporada cobraremos premios según el puesto en la liga y hasta dónde lleguemos en las copas, y ese dinero irá directo al presupuesto.\n\nLa afición del ${c.stadium} confía en ti. ¡Mucha suerte!`,
   })
   const sq = squadOf(st, c.id).sort((a, b) => b.ovr - a.ovr)
   const young = squadOf(st, c.id).filter((p) => p.age <= 21).sort((a, b) => b.pot[1] - a.pot[1])[0]
@@ -801,10 +776,7 @@ function simDay(st, date, { fast = false, results = null } = {}) {
     else if (!fast && (full || userMatch)) applyResult(st, f, simulateFixture(st, f, { userTactics: userMatch }))
     else applyQuick(st, f, quickSim(st, f, { agg: aggregateBefore(st, f) }))
     markPlayed(st, f)
-    if (st.comps[f.comp]?.kind === 'cont') {
-      contMatchCoef(st, f)
-      if (!fast && (f.h === st.clubId || f.a === st.clubId)) contMatchPrize(st, f)
-    }
+    if (st.comps[f.comp]?.kind === 'cont') contMatchCoef(st, f)
     if (!fast && f.r.full) updateMorale(st, f)
     else if (!fast && f.comp === ul) updateMorale(st, f)
     if (!fast && userMatch) afterUserMatch(st, f)
@@ -814,17 +786,6 @@ function simDay(st, date, { fast = false, results = null } = {}) {
   if (!fast) dayNews(st, fs)
   if (!st.seasonOver && st.compOrder.every((id) => st.comps[id].done)) seasonEnd(st)
   return fs
-}
-
-function contMatchPrize(st, f) {
-  const comp = st.comps[f.comp]
-  const P = CONT_PRIZE[comp.id]
-  const s = comp.stages[f.stage]
-  if (!P || !s || (s.type !== 'swiss' && s.type !== 'rr')) return
-  const home = f.h === st.clubId
-  const gf = home ? f.r.hs : f.r.as, gc = home ? f.r.as : f.r.hs
-  if (gf > gc && P.win) ledger(st, `${comp.short}: prima por victoria`, P.win, 'prize')
-  else if (gf === gc && P.draw) ledger(st, `${comp.short}: prima por empate`, P.draw, 'prize')
 }
 
 // Tras un partido del usuario: taquilla y récord (sin confianza de la directiva ni destituciones)
@@ -1666,6 +1627,35 @@ export function leaders(st, kind, n = 20, lid = userLeague(st)) {
 }
 
 // ───────────────────────── Fin de temporada ─────────────────────────
+// Premios de la temporada (liga según el puesto y la categoría, copa y supercopa según la ronda, competiciones
+// continentales y mundiales): al usuario se le pagan ya, directos al presupuesto de fichajes; a los clubes de la CPU,
+// al empezar la temporada siguiente. Devuelve el detalle del usuario (para el resumen de la temporada).
+export function payPrizes(st) {
+  const uc = userClub(st)
+  const { totals, lines } = seasonPrizes(st, uc?.id)
+  for (const [id, v] of totals) if (id !== uc?.id) st.clubs[id].prize = v
+  const total = totals.get(uc?.id) || 0
+  if (!uc) return { total: 0, lines: [] }
+  uc.prize = 0
+  uc.transferBudget = (uc.transferBudget || 0) + total
+  for (const l of lines.slice().reverse()) ledger(st, `Premio · ${l.name}: ${l.text}`, l.amount, 'prize', { budget: true })
+  if (total > 0) {
+    pushInbox(st, {
+      from: 'Presidencia', kind: 'finance', subject: `Premios de la temporada: ${money(total)}`,
+      body: `Por lo conseguido esta temporada cobramos ${money(total)}. Ya están en el presupuesto de fichajes, que ahora es de ${money(uc.transferBudget)}.\n\n${lines.map((l) => `· ${l.name} (${l.text}): ${money(l.amount)}`).join('\n')}`,
+      link: { page: 'temporada' },
+    })
+  }
+  return { total, lines }
+}
+// Partidas guardadas con la temporada ya terminada antes de que existieran estos premios: se cobran al cargarlas
+export function ensureSeasonPrizes(st) {
+  if (!st?.seasonOver || st.fast) return false
+  const last = st.history?.[st.history.length - 1]
+  if (!last || last.prizes || last.season !== seasonLabel(st.seasonYear)) return false
+  last.prizes = payPrizes(st)
+  return true
+}
 function seasonEnd(st) {
   if (st.seasonOver) return
   st.seasonOver = true
@@ -1703,7 +1693,7 @@ function seasonEnd(st) {
   const table = clubTable(st, c.id)
   const row = table.find((r) => r.id === c.id) || { pos: table.length, pts: 0 }
   const obj = objectiveInfo(st, c.id)
-  ledger(st, `Premio por clasificación final en ${lc.short} (${row.pos}.º)`, leaguePrize(st, c.id, row.pos, table.length), 'prize')
+  const prizes = payPrizes(st)
   const moves = computeMoves(st)
   st.pendingMoves = moves
   const myMove = moves.find((m) => m.club === c.id)
@@ -1719,7 +1709,7 @@ function seasonEnd(st) {
     zamora: zam ? { pid: zam.id, name: zam.name, club: zam.club, ratio: zam.stats.ga / zam.stats.apps } : null,
     mvp: best ? { pid: best.id, name: best.name, club: best.club, r: avgRating(best) } : null,
     table: table.map((r) => ({ id: r.id, pts: r.pts, pos: r.pos })),
-    record: { ...st.record }, move: myMove ? myMove.kind : null, titles, club: c.id,
+    record: { ...st.record }, move: myMove ? myMove.kind : null, titles, club: c.id, prizes,
   }
   st.history.push(summary)
   st.jobOffers = makeJobOffers(st, summary)
@@ -1850,22 +1840,26 @@ function switchUserClub(st, newId) {
 
 // ───────────────────────── Instalaciones y cantera ─────────────────────────
 export function upgradeUserFacility(st, key) {
-  return upgradeFacility(st, st.clubId, key, { ledger })
+  return upgradeFacility(st, st.clubId, key, { ledger: (s2, concept, amount, kind) => ledger(s2, concept, amount, kind, { budget: true }) })
 }
-// Cantera del usuario: cada temporada llegan canteranos (de 15 a 17 años); se suben al primer equipo cuando quieras.
-// Los que cumplen 19 sin subir se marchan. Partidas antiguas o cambio de club: se crea al momento.
+// Cantera del usuario (como en World Soccer Champs): cada temporada llega una hornada nueva de canteranos (de 15 a 17
+// años) y los que no subiste se marchan. Subir a uno al primer equipo cuesta dinero: más cuanto mejor es. La mayoría son
+// del país del club, pero alguno viene de fuera. Partidas antiguas o cambio de club: la cantera se crea al momento.
 export function ensureAcademy(st, reuse = null) {
   const c = userClub(st)
   if (!c) return null
   if (!st.academy || st.academy.club !== c.id) st.academy = { club: c.id, season: null, list: [] }
   if (st.academy.season === st.seasonYear) return st.academy
+  // temporada nueva: se van los que no subiste y llegan los nuevos
+  const gone = st.academy.season != null ? st.academy.list.map((p) => p.name) : []
+  st.academy.list = []
   st.academy.season = st.seasonYear
   const pools = reuse?.pools || namePools(st)
   const ctx = reuse?.ctx || youthContext(st, pools)
   st.youthSeq = st.youthSeq || 0
   const n = academyIntake(facOf(st, c.id).youth)
   const counts = {}
-  for (const p of [...squadOf(st, c.id), ...st.academy.list]) counts[p.pos] = (counts[p.pos] || 0) + 1
+  for (const p of squadOf(st, c.id)) counts[p.pos] = (counts[p.pos] || 0) + 1
   for (let i = 0; i < n; i++) {
     const need = POS_NEED.map(([pos, k]) => [pos, k - (counts[pos] || 0) + rand() * 2.5]).sort((a, b) => b[1] - a[1])[0][0]
     counts[need] = (counts[need] || 0) + 1
@@ -1874,20 +1868,45 @@ export function ensureAcademy(st, reuse = null) {
     yp.club = 0; yp.academy = true; yp.scouted = true
     st.academy.list.push(yp)
   }
-  // como mucho 14 en la cantera: se quedan los de más potencial
   st.academy.list.sort((a, b) => b.pot[1] - a.pot[1] || b.ovr - a.ovr)
   if (st.academy.list.length > 14) st.academy.list.length = 14
-  if (n) pushInbox(st, { from: 'Cantera', kind: 'scout', subject: `${n} canteranos nuevos`, body: `Llegan ${n} chavales a la cantera (cantera de ${facOf(st, c.id).youth} estrellas). Puedes verlos y subirlos al primer equipo en «Instalaciones».`, link: { page: 'instalaciones' } })
+  const abroad = st.academy.list.filter((p) => p.nat !== (COUNTRIES[c.country]?.name || p.nat)).length
+  if (n) {
+    pushInbox(st, {
+      from: 'Cantera', kind: 'scout', subject: `${n} canteranos nuevos`,
+      body: `Llegan ${n} chavales a la cantera (cantera de ${facOf(st, c.id).youth} ${facOf(st, c.id).youth === 1 ? 'estrella' : 'estrellas'})${abroad ? `; ${abroad === 1 ? 'uno viene' : `${abroad} vienen`} de fuera` : ''}. Puedes verlos y subirlos al primer equipo en «Instalaciones»: cuanto mejor es el canterano, más cuesta subirlo. Los que no subas esta temporada se marcharán cuando empiece la siguiente.${gone.length ? `\n\nSe marchan los que no subiste la temporada pasada: ${gone.join(', ')}.` : ''}`,
+      link: { page: 'instalaciones' },
+    })
+  }
   return st.academy
 }
 export const ACADEMY_MAX_SQUAD = 32
+// Precio por subir a un canterano: según su media y, sobre todo, su potencial (de unos miles de euros a varios
+// millones para una joya). En los clubes modestos nunca pasa de la mitad de su presupuesto habitual (el de su
+// categoría si ha subido), para que una joya de la cantera siempre se pueda pagar. Sale del presupuesto de fichajes.
+export function academyFee(p, st = null) {
+  const pm = ((p.pot?.[0] ?? p.ovr) + (p.pot?.[1] ?? p.ovr)) / 2
+  const q = 0.35 * p.ovr + 0.65 * pm
+  const abs = Math.exp((q - 68) * 0.2) * 3e5
+  const c = st ? userClub(st) : null
+  const cap = c ? 0.5 * Math.max(CLUB_BY_ID[c.id]?.budget || 0, c.league ? leagueScale(c.league) : 0, 2e4) : Infinity
+  const v = Math.max(1e3, 1 / (1 / abs + 1 / cap))
+  return v >= 1e5 ? roundMoney(v) : Math.round(v / 1e3) * 1e3
+}
+// Subir a un canterano al primer equipo (auto: cuando a la plantilla le faltan jugadores al empezar la temporada; sin coste)
 export function promoteProspect(st, id, { auto = false } = {}) {
   const ac = st.academy
   const k = ac?.list.findIndex((p) => p.id === id) ?? -1
   if (k < 0) return { ok: false, text: 'Ese canterano ya no está en la cantera.' }
   const c = userClub(st)
   if (squadSize(st, c.id) >= ACADEMY_MAX_SQUAD) return { ok: false, text: `La plantilla ya tiene ${ACADEMY_MAX_SQUAD} jugadores.` }
+  const fee = auto ? 0 : academyFee(ac.list[k], st)
+  if (fee > (c.transferBudget || 0)) return { ok: false, text: `No hay presupuesto suficiente: subirlo cuesta ${money(fee)} y tienes ${money(Math.max(0, c.transferBudget || 0))}.` }
   const p = ac.list.splice(k, 1)[0]
+  if (fee) {
+    c.transferBudget -= fee
+    ledger(st, `Cantera: sube ${p.name}`, -fee, 'youth', { budget: true })
+  }
   delete p.academy
   p.club = c.id
   p.joined = st.date
@@ -1898,23 +1917,20 @@ export function promoteProspect(st, id, { auto = false } = {}) {
   while (used.has(n)) n++
   p.num = n
   addPlayer(st, p)
-  pushInbox(st, { from: 'Cantera', kind: 'scout', subject: `${p.name} sube al primer equipo`, body: `${p.name} (${p.age} años, ${p.pos}) ${auto ? 'sube de la cantera para completar la plantilla' : 'sube de la cantera al primer equipo'}. Media ${p.ovr}, potencial ${p.pot[0]}-${p.pot[1]}. Lucirá el dorsal ${p.num}.`, link: { page: 'player', pid: p.id } })
-  return { ok: true, pid: p.id }
+  pushInbox(st, { from: 'Cantera', kind: 'scout', subject: `${p.name} sube al primer equipo`, body: `${p.name} (${p.age} años, ${p.pos}) ${auto ? 'sube de la cantera para completar la plantilla' : `sube de la cantera al primer equipo por ${money(fee)}`}. Media ${p.ovr}, potencial ${p.pot[0]}-${p.pot[1]}. Lucirá el dorsal ${p.num}.`, link: { page: 'player', pid: p.id } })
+  return { ok: true, pid: p.id, fee }
 }
-// Cambio de temporada: los canteranos cumplen años y progresan (con el entrenamiento); a los 19 se marchan
+// Cambio de temporada: los canteranos cumplen años y progresan (con el entrenamiento). Si a la plantilla le faltan
+// jugadores, suben los mejores; los demás se marchan cuando llega la hornada nueva (ensureAcademy).
 function ageAcademy(st) {
   const ac = st.academy
   if (!ac || ac.club !== st.clubId) return
-  const gone = []
-  ac.list = ac.list.filter((p) => {
+  for (const p of ac.list) {
     p.age = ageAt(p.birth, st.date)
-    if (p.age >= 19) { gone.push(p.name); return false }
     const g = Math.round(Math.max(0, p.pot[1] - p.ovr) * 0.22 * trainSeason(st, st.clubId) + rand() * 1.5)
     p.ovr = clamp(p.ovr + g, 35, p.pot[1])
     p.value = roundMoney(Math.max(1e5, Math.exp((p.ovr - 68) * 0.235) * 1e6 * 2.2))
-    return true
-  })
-  if (gone.length) pushInbox(st, { from: 'Cantera', kind: 'scout', subject: 'Bajas en la cantera', body: `Cumplen 19 años sin subir al primer equipo y dejan el club: ${gone.join(', ')}.` })
+  }
 }
 
 // Pool de nombres por nacionalidad (para las nuevas promesas de cantera)
@@ -1936,18 +1952,26 @@ const POS_NEED = [['PO', 3], ['CT', 4], ['LD', 2], ['LI', 2], ['MCD', 2], ['MC',
 function youthContext(st, pools) {
   const n80 = new Map()
   const foreign = new Map()
+  const tot = new Map(), ext = new Map()
   const used = new Set()
   for (const p of allPlayers(st)) {
     used.add(p.name)
     if (p.ovr >= 80) n80.set(p.nat, (n80.get(p.nat) || 0) + 1)
     const c = p.club && st.clubs[p.club]
-    if (c && c.league && p.nat && p.nat !== COUNTRIES[c.country]?.name && pools[p.nat]?.first.length >= 12 && pools[p.nat]?.last.length >= 12) {
+    if (!c || !c.league) continue
+    tot.set(c.league, (tot.get(c.league) || 0) + 1)
+    if (!p.nat || p.nat === COUNTRIES[c.country]?.name) continue
+    ext.set(c.league, (ext.get(c.league) || 0) + 1)
+    if (pools[p.nat]?.first.length >= 12 && pools[p.nat]?.last.length >= 12) {
       let a = foreign.get(c.league)
       if (!a) foreign.set(c.league, (a = []))
       if (a.length < 400) a.push(p.nat)
     }
   }
-  return { talent: (nat) => 0.5 + Math.min(1.7, (n80.get(nat) || 0) / 40), foreign, used }
+  // probabilidad de que una promesa venga de fuera: más en las ligas con muchos extranjeros (Premier, Serie A…),
+  // poca en las categorías modestas; la mayoría siempre son del país del club
+  const abroad = (lid) => clamp(0.03 + 0.4 * (ext.get(lid) || 0) / Math.max(1, tot.get(lid) || 0), 0.05, 0.3)
+  return { talent: (nat) => 0.5 + Math.min(1.7, (n80.get(nat) || 0) / 40), foreign, used, abroad }
 }
 const LEFTY = new Set(['LI', 'EI', 'MI'])
 const HEIGHT = { PO: [183, 199], CT: [179, 196], DC: [175, 195] }
@@ -1959,7 +1983,8 @@ function makeYouth(st, club, pos, pools, seq, { academy = false, ctx = null } = 
   const home = COUNTRIES[club.country]?.name || 'España'
   let nat = home
   const fl = ctx.foreign.get(club.league)
-  if (!academy && fl?.length && rand() < 0.12) nat = pick(fl) // alguno llega de fuera (las nacionalidades que más abundan en su liga)
+  // alguno llega de fuera (de las nacionalidades que más abundan en su liga)
+  if (fl?.length && rand() < (ctx.abroad ? ctx.abroad(club.league) : 0.12)) nat = pick(fl)
   const okPool = (x) => x && x.first.length >= 12 && x.last.length >= 12
   let pool = pools[nat]
   let flag = pool?.flag || COUNTRIES[club.country]?.flag
@@ -2172,6 +2197,8 @@ export function startNextSeason(st) {
     c.wageBudget = roundMoney(c.wageBudget * Math.pow(f, 0.5))
   }
   st.pendingMoves = null
+  // cambio de club: el nuevo empieza con su presupuesto normal (lo que no gastaste se queda en el club que dejas)
+  const newJob = st.nextClub && st.clubs[st.nextClub] && st.nextClub !== st.clubId ? st.nextClub : null
   if (st.nextClub && st.clubs[st.nextClub]) switchUserClub(st, st.nextClub)
   st.jobOffers = null; st.nextClub = null
   st.seasonYear += 1
@@ -2318,21 +2345,29 @@ export function startNextSeason(st) {
     }
   }
   newTalentNews(st, born)
-  // finanzas
+  // finanzas: la directiva aporta dinero nuevo cada temporada (según el nivel del club, sus ingresos de televisión y, en
+  // el tuyo, si cumpliste el objetivo). Lo que no gastas se queda en tu presupuesto. Los clubes de la CPU empiezan de
+  // cero cada verano con lo que les da su directiva más los premios que ganaron la temporada pasada.
   const last = st.history[st.history.length - 1]
+  let board = 0
   for (const c of Object.values(st.clubs)) {
-    if (!c.league && !c.guest) continue
+    if (!c.league && !c.guest) { if (c.prize) delete c.prize; continue }
     const base = CLUB_BY_ID[c.id]?.budget || c.budget || 1e6
     const tv0 = TV_INCOME[c.id] ?? roundMoney((CLUB_BY_ID[c.id]?.wageBill || 1e6) * 1.1)
     const tvF = clamp(tvIncome(st, c.id) / Math.max(1, tv0), 0.35, 2.5)
-    if (c.id === st.clubId) {
-      const profit = Math.max(0, c.balance)
+    if (c.id === st.clubId && !newJob) {
+      const profit = Math.max(0, c.balance || 0)
       const perf = last?.met ? 1.1 : 0.8
-      c.transferBudget = roundMoney(Math.max(c.transferBudget, 0) * 0.4 + profit * 0.2 + base * perf * tvF)
+      board = roundMoney(profit * 0.2 + base * perf * tvF)
+      c.transferBudget = roundMoney(Math.max(c.transferBudget || 0, 0) + board)
+      c.balance = 0; c.fin = {}; c.ledger = []
+    } else if (c.id === st.clubId) {
+      c.transferBudget = roundMoney(base * tvF + (c.prize || 0))
       c.balance = 0; c.fin = {}; c.ledger = []
     } else {
-      c.transferBudget = roundMoney(base * (0.8 + rand() * 0.4) * tvF)
+      c.transferBudget = roundMoney(base * (0.7 + rand() * 0.4) * tvF + (c.prize || 0))
     }
+    if (c.prize != null) delete c.prize
     const wb = wageBill(st, c.id)
     c.wageBudget = roundMoney(Math.max(c.wageBudget, wb + Math.max(3e5, wb * 0.15)))
   }
@@ -2351,5 +2386,5 @@ export function startNextSeason(st) {
   uc.lineup = autoLineup(st, uc.id, uc.lineup?.formation || uc.formation)
   const obj = objectiveInfo(st, uc.id)
   const conts = Object.values(st.comps).filter((x) => x.kind === 'cont' && compHasClub(st, x, uc.id)).map((x) => x.name)
-  pushInbox(st, { from: 'Presidencia', kind: 'board', subject: `Temporada ${seasonLabel(y)}`, body: `Arranca una nueva temporada en ${LEAGUE_BY_ID[uc.league].name}. Objetivo: ${obj.label.toLowerCase()}. Presupuesto de fichajes: ${money(uc.transferBudget)}.${conts.length ? `\n\nAdemás disputaremos: ${conts.join(', ')}.` : ''}` })
+  pushInbox(st, { from: 'Presidencia', kind: 'board', subject: `Temporada ${seasonLabel(y)}`, body: `Arranca una nueva temporada en ${LEAGUE_BY_ID[uc.league].name}. Objetivo: ${obj.label.toLowerCase()}. Presupuesto de fichajes: ${money(uc.transferBudget)}${board > 0 ? ` (la directiva aporta ${money(board)} nuevos; lo que no gastaste la temporada pasada sigue en el presupuesto)` : ''}.${conts.length ? `\n\nAdemás disputaremos: ${conts.join(', ')}.` : ''}` })
 }

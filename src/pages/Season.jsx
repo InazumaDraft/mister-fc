@@ -5,6 +5,8 @@ import { leaders, avgRating, compLeaders, objectiveInfo, compName, LEAGUE_BY_ID,
 import { SeasonAwards } from '../components/Awards'
 import { ratingValue } from '../game/world/squads'
 import { leagueZones, groupIndexOf } from '../game/world/season'
+import { money } from '../game/utils'
+import { leagueAmount } from '../game/prizes'
 
 export default function Season() {
   const { state, derived, nextSeason, setModal, openPlayer, navigate, continueGame, busy, actSync } = useGame()
@@ -73,6 +75,7 @@ export default function Season() {
           </div>
         </div>
       )}
+      {state.seasonOver && last?.prizes && <PrizeMoney prizes={last.prizes} budget={c.transferBudget} />}
       {state.seasonOver && (
         <div data-testid="ofertas-trabajo" className="mb-6 rounded-3xl border border-border-default bg-surface-800 overflow-hidden">
           <div className="px-5 pt-4 pb-3 border-b border-border-default">
@@ -111,7 +114,7 @@ export default function Season() {
       )}
       {aw && (
         <div className="mb-6">
-          <h3 className="font-heading text-lg font-bold text-text-primary mb-3">Premios de la temporada</h3>
+          <h3 className="font-heading text-lg font-bold text-text-primary mb-3">Premios individuales</h3>
           <SeasonAwards aw={aw} />
         </div>
       )}
@@ -134,6 +137,11 @@ export default function Season() {
               <div><div className="font-heading text-2xl font-bold text-text-secondary">{state.record.d}</div><div className="text-[11px] text-text-muted">Empates</div></div>
               <div><div className="font-heading text-2xl font-bold text-accent-red">{state.record.l}</div><div className="text-[11px] text-text-muted">Derrotas</div></div>
             </div>
+            {!state.seasonOver && typeof row.pos === 'number' && table.length > 1 && (
+              <div className="mt-4 border-t border-border-default pt-3 text-[12px] text-text-muted" data-testid="premio-provisional">
+                Si la liga acabara hoy ({row.pos}.º), cobrarías <b className="text-accent-green">{money(leagueAmount(lid, row.pos, table.length, row.pos === 1))}</b> de premio. Las copas también dan dinero según la ronda a la que llegues; todo se cobra al acabar la temporada.
+              </div>
+            )}
             {myConts.length > 0 && (
               <div className="mt-4 border-t border-border-default pt-3 space-y-1.5">
                 {myConts.map((id) => <div key={id} className="flex items-center justify-between text-sm"><span className="text-text-body">{compName(state, id)}</span><span className="font-semibold text-text-primary">{reached(id)}</span></div>)}
@@ -160,6 +168,33 @@ export default function Season() {
           <div className="px-4 py-3 border-t border-border-default"><ZoneLegend zones={zones} /></div>
         </Card>
       </div>
+    </div>
+  )
+}
+
+// Dinero por premios de la temporada (liga, copas y competiciones continentales): ya está en el presupuesto de fichajes
+function PrizeMoney({ prizes, budget }) {
+  const lines = prizes.lines || []
+  return (
+    <div data-testid="premios-dinero" className="mb-6 rounded-3xl border border-accent/30 bg-surface-800 overflow-hidden">
+      <div className="px-5 pt-4 pb-3 border-b border-border-default flex items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="font-heading text-base font-bold text-text-primary">Dinero por premios</div>
+          <div className="text-xs text-text-muted mt-0.5">Ya está en tu presupuesto de fichajes: ahora tienes <b className="text-text-primary">{money(budget)}</b>.</div>
+        </div>
+        <div className="font-heading text-2xl font-extrabold text-accent tabular-nums" data-testid="premios-total">{money(prizes.total || 0, { plus: true })}</div>
+      </div>
+      {lines.length > 0 ? (
+        <ul className="divide-y divide-border-default">
+          {lines.map((l, i) => (
+            <li key={i} className="px-5 py-2.5 flex items-center gap-3 text-sm">
+              <span className="flex-1 min-w-0"><span className="block font-semibold text-text-primary truncate">{l.name}</span><span className="block text-[11px] text-text-muted truncate">{l.text}</span></span>
+              <span className="font-semibold text-accent-green tabular-nums">{money(l.amount, { plus: true })}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <div className="px-5 py-3 text-sm text-text-muted">Esta temporada no ha habido premios.</div>}
+      <div className="px-5 py-2.5 border-t border-border-default text-[11px] text-text-muted">Cuanto más arriba terminas en la liga y más lejos llegas en las copas, más cobras. En una categoría superior los premios son mayores.</div>
     </div>
   )
 }

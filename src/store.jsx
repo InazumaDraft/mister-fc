@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   SAVE_KEY, refreshBaseNames, addFreeAgents, ensureAcademy, newCareer, standings, currentTable, nextUserFixture, advanceUntilEvent, fixLineup, simulateFixture, createLiveMatch,
-  playUserDay, startNextSeason, sameDayFixtures, leaguePos,
+  playUserDay, startNextSeason, sameDayFixtures, leaguePos, ensureSeasonPrizes,
 } from './game/career'
 import { simulateToEnd, matchResult } from './game/engine'
 import { removeItem, setItem, getItem } from './lib/storage'
@@ -33,6 +33,7 @@ function prepareSave(raw) {
   try { ensureFacilities(s); ensureAcademy(s) } catch (e) { console.warn('Instalaciones', e) }
   try { ensureNations(s); addMissingSeasonComps(s) } catch (e) { console.warn('Selecciones y copas', e) }
   try { upgradeSeasonCups(s) } catch (e) { console.warn('Formato de las copas', e) }
+  try { ensureSeasonPrizes(s) } catch (e) { console.warn('Premios de la temporada', e) }
   return s
 }
 async function loadSave() {
