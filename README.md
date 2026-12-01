@@ -117,9 +117,9 @@ Además, para iPhone:
   - «Jornadas» muestra un grupo cada vez, empezando por el del usuario: 1,66 s → 0,31 s a CPU ×6.
   - «Todos los grupos» (18 tablas) se dibuja de 2 en 2, una parte por fotograma (`src/lib/gradual.js`). La pantalla
     sigue respondiendo mientras tanto: antes era un bloque de 3,1 s y ahora el más largo dura 0,39 s.
-- **Sin desenfoque en pantallas táctiles.** En `pointer: coarse` no hay `backdrop-filter`: la cabecera, la barra
-  inferior y el fondo de las ventanas usan el mismo color, opaco. El desenfoque se recalcula en cada fotograma al
-  desplazarse y en los móviles modestos va a tirones.
+- **Sin desenfoque (en ningún dispositivo desde el 1 dic, ver abajo).** La cabecera, la barra inferior y el fondo de
+  las ventanas usan el mismo color, opaco. El desenfoque se recalcula en cada fotograma al desplazarse y en los móviles
+  modestos va a tirones.
 - **Guardado sin pillar un toque.** Empaquetar el mundo para guardar para la pantalla un momento (unos 0,5 s aquí y más en
   un móvil modesto). Por eso el guardado espera, además, a que el jugador lleve 1,5 s sin tocar ni desplazarse (como
   mucho 20 s). No se trocea porque la partida modifica los jugadores en el sitio.
@@ -128,6 +128,35 @@ Además, para iPhone:
   - t61: «atrás» en 10 casos.
   - t66: la página no salta al abrir y cerrar ventanas; selector por partes; buscador.
   - t58 y t63: tiempos a CPU ×6.
+
+**Todas las pantallas, sin cortes ni zonas borrosas** (1 dic 2026). Revisado en 280, 320, 360, 375, 390, 412 y 430 px
+de ancho y en tableta (columna de 440 px), con Chromium y WebKit (prueba t74: 32 pantallas por tamaño, entre ellas la
+portada, la nueva partida, las ventanas y el partido en directo):
+
+- **Arriba borroso en iPhone (iOS 26).** Safari (y la app añadida a la pantalla de inicio) pone un desenfoque bajo la
+  hora y la batería que baja unos 40 puntos más si arriba del todo no hay una barra fija, opaca y de lado a lado; en el
+  partido en directo emborronaba el marcador. `index.html` lleva `#mfc-edge`, fuera de `#root`: una franja fija de
+  `max(11px, env(safe-area-inset-top))` con el color del fondo recortado al texto (que no tiene), así que no se ve ni
+  recibe toques, pero WebKit toma ese color para esa zona y no desenfoca. Sigue el tema claro/oscuro. La prueba t74
+  simula la búsqueda de WebKit (arriba en el centro, 4 px) en cada pantalla.
+- **Sin `backdrop-filter` en ningún dispositivo** (antes solo en `pointer: coarse`: algunos móviles y tabletas con
+  lápiz o ratón no lo cumplen y veían borroso lo que pasaba bajo la cabecera, la barra o las ventanas).
+- **Otras causas de borrosidad:** el cronómetro del partido se centra con flex (no con `translate(-50%)`, que lo dejaba
+  en medio píxel); las entradas animadas del partido usan `animation-fill-mode: backwards`, así que al terminar dejan de
+  aplicarse y no se quedan en una capa aparte; la columna de 440 px empieza en un píxel entero y su `transform` es 2D.
+- **Nombres completos, sin «…»:** `.truncate` ya no corta: el texto baja de línea (`overflow-wrap: break-word`).
+- **Pestañas y botones que pasan a la línea siguiente** en vez de esconderse por la derecha (`Tabs`, `Segmented`,
+  pestañas de «Datos del partido»).
+- **Pantallas estrechas (menos de 360 px):** los controles del partido son más pequeños y caben todos («Saltar» queda en
+  icono por debajo de 340 px; en el descanso, «Táctica» está en «Cambios»); el mercado pone la edad bajo el nombre, el
+  precio encima de «Fichar» y la media bajo la posición; la plantilla quita la bandera (y el dorsal en Planificación y
+  Estadísticas) y estrecha las celdas (`.tbl-tight`); el calendario ya no tiene la columna «J1» (lo dice la segunda
+  línea) y el resultado va en una pastilla de color.
+- **Portada:** las cifras (ligas, clubes, jugadores) ensanchaban la columna y el texto se cortaba por la derecha en
+  cualquier móvil; ahora la columna no pasa del ancho de la tarjeta y las cifras bajan de línea.
+- Alturas en `dvh` (con `vh` para navegadores antiguos, dentro de `@supports`, porque el minificador quita las
+  declaraciones repetidas) y `overflow: clip` en el partido y en la columna, para que tocar un botón medio tapado no
+  los desplace de lado.
 
 **Informe de errores.** `src/lib/diag.js` guarda los últimos errores y los cierres de golpe:
 

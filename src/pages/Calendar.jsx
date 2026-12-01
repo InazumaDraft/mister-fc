@@ -1,7 +1,7 @@
 import { useGame } from '../store'
 import { PageTitle, Crest, cx, Chip } from '../components/ui'
 import { clubFixtures, compName, roundLabel } from '../game/career'
-import { fixtureTag, scoreNote } from '../components/widgets'
+import { scoreNote } from '../components/widgets'
 import { MONTHS } from '../game/constants'
 import { parseISO, fmtWeekday, capitalize, windowsForSeason } from '../game/utils'
 
@@ -49,25 +49,21 @@ export default function Calendar() {
                 const isNext = next && next.id === f.id
                 return (
                   <button key={f.id} type="button" onClick={() => f.r ? setModal({ type: 'report', fixtureId: f.id }) : setModal({ type: 'club', clubId: opp })}
-                    className={cx('w-full flex items-center gap-3 sm:gap-4 px-4 py-3 text-left hover:bg-surface-700/40', isNext && 'bg-accent/[0.07] border-l-2 border-l-accent')}>
-                    <div className="w-12 text-center shrink-0">
+                    className={cx('w-full flex items-center gap-2.5 px-3.5 py-3 text-left hover:bg-surface-700/40', isNext && 'bg-accent/[0.07] border-l-2 border-l-accent')}>
+                    <div className="w-10 text-center shrink-0">
                       <div className="text-[10px] text-text-muted">{fmtWeekday(f.date)}</div>
                       <div className="font-heading text-xl font-bold text-text-primary leading-none">{d.getUTCDate()}</div>
                     </div>
-                    <span className={cx('w-12 text-[10px] font-heading font-semibold truncate', cont ? 'text-accent-sky' : 'text-text-muted')}>{fixtureTag(state, f)}</span>
-                    <span className={cx('w-6 h-6 rounded text-[10px] font-bold flex items-center justify-center shrink-0', f.neutral ? 'bg-surface-600 text-text-secondary' : home ? 'bg-accent/15 text-accent' : 'bg-surface-600 text-text-secondary')}>{f.neutral ? 'N' : home ? 'L' : 'V'}</span>
-                    <Crest id={opp} className="w-8 h-8" />
+                    <span className={cx('w-6 h-6 rounded text-[10px] font-bold flex items-center justify-center shrink-0', f.neutral ? 'bg-surface-600 text-text-secondary' : home ? 'bg-accent/15 text-accent' : 'bg-surface-600 text-text-secondary')} title={f.neutral ? 'Campo neutral' : home ? 'Local' : 'Visitante'}>{f.neutral ? 'N' : home ? 'L' : 'V'}</span>
+                    <Crest id={opp} className="w-8 h-8 shrink-0" />
+                    {/* nombre completo del rival y la competición (bajan de línea si no caben; antes se cortaban con «…») */}
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-text-primary truncate">{state.clubs[opp].name}</div>
-                      <div className="text-[11px] text-text-muted truncate">{compName(state, f.comp, true)} · {roundLabel(state, f)}</div>
+                      <div className="text-sm font-medium leading-tight text-text-primary">{state.clubs[opp].name}</div>
+                      <div className={cx('text-[11px] leading-tight mt-0.5', cont ? 'text-accent-sky' : 'text-text-muted')}>{compName(state, f.comp, true)} · {roundLabel(state, f)}{scoreNote(f) ? ` · ${scoreNote(f)}` : ''}</div>
                     </div>
                     {f.r ? (
-                      <div className="flex items-center gap-2">
-                        <span className="font-heading text-lg font-bold tabular-nums text-text-primary">{f.r.hs}-{f.r.as}</span>
-                        {scoreNote(f) && <span className="text-[10px] text-text-muted hidden sm:inline">{scoreNote(f)}</span>}
-                        <span className={cx('w-6 h-6 rounded text-[11px] font-bold flex items-center justify-center', res === 'V' ? 'bg-accent-green text-[#04230f]' : res === 'E' ? 'bg-surface-600 text-text-body' : 'bg-accent-red text-white')}>{res}</span>
-                      </div>
-                    ) : isNext ? <Chip color="blue">Próximo</Chip> : <span className="text-xs text-text-faint">—</span>}
+                      <span title={res === 'V' ? 'Victoria' : res === 'E' ? 'Empate' : 'Derrota'} className={cx('shrink-0 min-w-[48px] h-8 px-2 rounded-lg inline-flex items-center justify-center font-heading text-base font-bold tabular-nums', res === 'V' ? 'bg-accent-green text-[#04230f]' : res === 'E' ? 'bg-surface-600 text-text-body' : 'bg-accent-red text-white')}>{f.r.hs}-{f.r.as}</span>
+                    ) : isNext ? <Chip color="blue">Próximo</Chip> : <span className="text-xs text-text-faint shrink-0">—</span>}
                   </button>
                 )
               })}

@@ -81,21 +81,21 @@ export default function NewGame() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 lg:px-8 pb-32 lg:pb-12">
-      <section className="relative mt-2 rounded-[28px] overflow-hidden border border-border-default bg-surface-800 px-6 py-9 md:px-10 md:py-12">
+      <section className="relative mt-2 rounded-[28px] overflow-hidden border border-border-default bg-surface-800 px-6 max-[359px]:px-5 py-9 md:px-10 md:py-12">
         <svg className="absolute -right-24 -top-24 w-[520px] h-[520px] text-text-primary opacity-[0.05] pointer-events-none" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
           <circle cx="100" cy="100" r="40" /><circle cx="100" cy="100" r="2.5" fill="currentColor" /><path d="M0 100h200M30 0v200M170 0v200" /><rect x="60" y="0" width="80" height="34" /><rect x="60" y="166" width="80" height="34" />
         </svg>
         <div className="absolute -left-20 -bottom-28 w-[420px] h-[420px] rounded-full bg-accent opacity-[0.10] blur-3xl pointer-events-none" />
-        <div className="relative grid lg:grid-cols-[1fr_auto] gap-8 items-end">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-accent/12 text-accent text-xs font-bold px-3 h-7"><span className="w-1.5 h-1.5 rounded-full bg-accent" />Modo Mundo · Temporada 2026/27 · desde el 20 de julio</span>
-            <h1 className="font-heading text-[40px] leading-[0.98] md:text-[64px] font-bold tracking-tight text-text-primary mt-5">El fútbol mundial,<br />en tu banquillo.</h1>
+        <div className="relative grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_auto] gap-8 items-end">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-2 rounded-[14px] bg-accent/12 text-accent text-xs font-bold leading-tight px-3 py-1.5 min-h-7"><span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />Modo Mundo · Temporada 2026/27 · desde el 20 de julio</span>
+            <h1 className="font-heading text-[40px] max-[359px]:text-[34px] leading-[0.98] md:text-[64px] font-bold tracking-tight text-text-primary mt-5">El fútbol mundial,<br />en tu banquillo.</h1>
             <p className="text-text-secondary mt-4 max-w-xl text-[15px] leading-relaxed">Ligas de cinco continentes con su formato real: play-offs, descensos, Apertura y Clausura, Champions, Libertadores… y coeficientes que reparten las plazas europeas.</p>
-            <SaveFilePicker onFile={(f) => importCareer(f)} className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent underline underline-offset-4">¿Tienes una copia de tu partida? Cárgala aquí</SaveFilePicker>
+            <SaveFilePicker onFile={(f) => importCareer(f)} className="mt-4 inline-flex items-center gap-1.5 text-left text-[13px] font-semibold text-accent underline underline-offset-4">¿Tienes una copia de tu partida? Cárgala aquí</SaveFilePicker>
           </div>
-          <div className="flex gap-6 lg:gap-9">
+          <div className="flex flex-wrap gap-x-5 gap-y-3 lg:gap-9">
             {[[LEAGUES.length, 'ligas'], [CLUB_LIST.length, 'clubes'], [fmtInt(PLAYER_COUNT), 'jugadores']].map(([n, l]) => (
-              <div key={l}><div className="font-heading text-4xl md:text-5xl font-bold tracking-tight text-text-primary tabular-nums">{n}</div><div className="text-xs text-text-muted mt-1">{l}</div></div>
+              <div key={l}><div className="font-heading text-[28px] max-[359px]:text-[26px] md:text-5xl font-bold tracking-tight text-text-primary tabular-nums">{n}</div><div className="text-xs text-text-muted mt-1">{l}</div></div>
             ))}
           </div>
         </div>
@@ -146,7 +146,7 @@ export default function NewGame() {
               {/* un grupo cada vez: con «todos» eran cientos de clubes en una página (en Tercera Federación, 324) */}
               <Picker value={group} onChange={pickGroup} label="Elegir grupo" title="Grupo"
                 options={groupNames.map((g) => ({ value: g, label: g }))}
-                valueClassName="text-[13px] font-semibold text-text-primary max-w-[46vw] sm:max-w-[220px]" />
+                valueClassName="text-[13px] font-semibold leading-tight text-text-primary max-w-[46vw] sm:max-w-[220px]" />
             </div>
           )}
           <Segmented size="sm" value={sort} onChange={setSort} options={[{ id: 'az', label: 'A-Z' }, { id: 'ovr', label: 'Por media' }]} />

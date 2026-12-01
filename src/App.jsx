@@ -47,7 +47,7 @@ function BusyOverlay() {
   const { busy } = useGame()
   if (!busy) return null
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-surface-900/70 backdrop-blur-sm" role="status" aria-live="polite">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-surface-900/80" role="status" aria-live="polite">
       <div className="mx-6 max-w-sm rounded-2xl border border-border-strong bg-surface-800 px-6 py-5 text-center shadow-2xl">
         <div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-[3px] border-surface-600 border-t-accent" />
         <div className="font-heading text-sm font-semibold text-text-primary">{busy}</div>
@@ -77,7 +77,7 @@ export default function App() {
   }, [state, loaded, route.path, live, navigate])
 
   if (!loaded) return (
-    <div className="min-h-screen flex items-center justify-center">
+    <div className="min-h-dvh-safe flex items-center justify-center">
       <div className="text-center"><div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-[3px] border-surface-600 border-t-accent" /><div className="text-sm text-text-muted">Cargando partida…</div></div>
     </div>
   )
@@ -98,7 +98,7 @@ export default function App() {
     default: page = <Dashboard />
   }
   return (
-    <div className="min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[248px]">
+    <div className="min-h-dvh-safe pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[248px]">
       <Sidebar />
       <TopBar />
       <main className="text-text-body lg:[&>div]:px-8">{page}</main>

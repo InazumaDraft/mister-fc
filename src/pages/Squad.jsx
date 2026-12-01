@@ -92,10 +92,10 @@ export default function Squad() {
       </div>
 
       <div className="rounded-3xl border border-border-default bg-surface-800 overflow-x-auto">
-        <table className="w-full text-left">
+        <table className="w-full text-left tbl-tight">
           <thead className="border-b border-border-default">
             <tr>
-              {th('num', '#', 'w-10 text-center pl-4')}
+              {th('num', '#', cx('w-10 text-center pl-4', mode !== 'tactical' && 'max-[359px]:hidden'))}
               <th className="px-2 py-2.5 text-[11px] font-semibold text-text-muted w-12">Pos</th>
               {th('name', 'Jugador')}
               {mode === 'tactical' && <>{th('age', 'Edad', 'text-center hidden sm:table-cell')}{th('ovr', 'Media', 'text-center')}{th('fit', 'Energía', 'hidden md:table-cell')}{th('mor', 'Mor', 'text-center hidden md:table-cell')}<th className="px-2 py-2.5 text-[11px] font-semibold text-text-muted hidden lg:table-cell">Estado</th></>}
@@ -108,14 +108,14 @@ export default function Squad() {
               <SquadGroup key={g.id} g={g} cols={mode === 'tactical' ? 8 : mode === 'planning' ? 8 : 12}>
                 {g.players.map((p) => (
                   <tr key={p.id} onClick={() => openPlayer(p.id)} className="player-row border-t border-border-default cursor-pointer">
-                    <td className="pl-4 pr-2 py-2 text-center text-xs font-heading font-semibold text-text-muted tabular-nums">{p.num}</td>
+                    <td className={cx('pl-4 pr-2 py-2 text-center text-xs font-heading font-semibold text-text-muted tabular-nums', mode !== 'tactical' && 'max-[359px]:hidden')}>{p.num}</td>
                     <td className="px-2 py-2"><PosBadge pos={p.pos} /></td>
-                    <td className="px-2 py-2 min-w-[150px]">
+                    <td className="px-2 py-2 min-w-[112px] max-[359px]:min-w-[96px] max-[299px]:min-w-[76px]">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Flag code={p.flag} title={p.nat} />
+                        <Flag code={p.flag} title={p.nat} className="w-4 h-3 max-[359px]:hidden" />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-medium text-text-primary truncate">{p.name}</span>
+                            <span className="text-sm font-medium leading-tight text-text-primary min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
                             {lineupSet.has(p.id) && <span className="shrink-0 text-[9px] font-bold text-accent bg-accent/10 rounded px-1">XI</span>}
                             {p.injury && <span className="shrink-0 text-accent-red font-black text-sm leading-none" title={p.injury.name}>+</span>}
                             {p.susp > 0 && <span className="shrink-0 w-2 h-3 rounded-[1px] bg-accent-red inline-block" title="Sancionado" />}

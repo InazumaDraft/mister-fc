@@ -370,7 +370,7 @@ export default function LiveMatch() {
       <div className={cx('flex min-w-0 items-center gap-1.5 sm:gap-3 flex-col', right ? 'sm:flex-row-reverse' : 'sm:flex-row')}>
         <Crest id={c.id} className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]" />
         <div className={cx('min-w-0 max-w-full text-center', right ? 'sm:text-right' : 'sm:text-left')}>
-          <div className="font-osm font-bold uppercase leading-[0.95] text-text-primary text-[14px] sm:text-[24px] lg:text-[28px] line-clamp-2 sm:line-clamp-1 break-words">{c.name}</div>
+          <div className="font-osm font-bold uppercase leading-[0.95] text-text-primary text-[14px] max-[339px]:text-[12.5px] sm:text-[24px] lg:text-[28px] line-clamp-3 sm:line-clamp-1 break-words">{c.name}</div>
           <div className={cx('mt-1 hidden sm:flex items-center gap-1.5 text-[12px] font-semibold text-text-muted min-w-0', right && 'justify-end')}>
             {side === user && <span className="shrink-0 rounded bg-accent px-1.5 py-[1px] text-[10px] font-extrabold uppercase tracking-wide text-on-accent">Tú</span>}
             <span className="truncate">{tagOf(side)}</span>
@@ -379,7 +379,8 @@ export default function LiveMatch() {
       </div>
     )
   }
-  const ctrl = 'inline-flex items-center justify-center gap-1.5 h-11 rounded-xl font-osm text-[16px] font-bold uppercase tracking-wide transition active:scale-95'
+  // en pantallas estrechas (menos de 360 px: iPhone SE, Galaxy Fold cerrado…) los botones son algo más pequeños y caben todos
+  const ctrl = 'shrink-0 inline-flex items-center justify-center gap-1.5 h-11 rounded-xl font-osm text-[16px] font-bold uppercase tracking-wide max-[359px]:tracking-normal transition active:scale-95'
   return (
     <div className="osm-stage fixed inset-0 overflow-hidden select-none">
       <StadiumBackdrop />
@@ -390,14 +391,15 @@ export default function LiveMatch() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 px-2.5 sm:px-6 pt-2.5 pb-3 sm:py-3">
               {teamBlock('home')}
               <div className="flex flex-col items-center px-1">
-                <div className="max-w-[46vw] sm:max-w-[360px] truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] text-text-muted">{compLabel}</div>
+                <div className="max-w-[46vw] sm:max-w-[360px] text-center leading-tight text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] text-text-muted">{compLabel}</div>
                 <div key={pop} data-testid="score" className={cx('font-osm font-bold leading-none tabular-nums text-text-primary text-[40px] sm:text-[60px]', pop > 0 && 'animate-goal-pop')}>{ds.home}<span className="mx-1.5 sm:mx-3 text-text-muted">-</span>{ds.away}</div>
                 {m.koNote && <div className="mt-0.5 max-w-[46vw] truncate text-[10px] sm:text-[11px] font-semibold text-accent-gold">{m.koNote}</div>}
               </div>
               {teamBlock('away')}
             </div>
             {/* cronómetro colgando del marcador */}
-            <div className="absolute left-1/2 top-full -translate-x-1/2 -mt-px">
+            {/* centrado con flex (no con translate -50 %, que dejaba el cronómetro en medio píxel y se veía borroso) */}
+            <div className="absolute inset-x-0 top-full -mt-px flex justify-center pointer-events-none">
               <div className="osm-panel !border-t-0 rounded-b-[20px] px-2.5 pb-1.5 pt-0.5 sm:px-3">
                 <Stopwatch label={watch} live={running && m.phase !== 'pre_match'} />
               </div>
@@ -431,7 +433,7 @@ export default function LiveMatch() {
           {active && (
             <>
               <button type="button" aria-label="Saltar la jugada" onClick={skipActive} className="absolute inset-0 z-[11] cursor-pointer" />
-              <button type="button" onClick={skipActive} className="absolute right-3 top-2 z-[12] inline-flex items-center gap-1 rounded-full bg-surface-800/85 hover:bg-surface-700 border border-border-strong backdrop-blur-sm px-3 py-1.5 font-osm text-[14px] font-bold uppercase tracking-wide text-text-primary">
+              <button type="button" onClick={skipActive} className="absolute right-3 top-2 z-[12] inline-flex items-center gap-1 rounded-full bg-surface-800/95 hover:bg-surface-700 border border-border-strong px-3 py-1.5 font-osm text-[14px] font-bold uppercase tracking-wide text-text-primary">
                 Saltar jugada<FastIcon className="w-3.5 h-3.5" />
               </button>
             </>
@@ -476,20 +478,21 @@ export default function LiveMatch() {
         </div>
 
         {/* Controles: saltar · pausa y velocidad · táctica y datos */}
-        <nav className="relative z-20 mx-auto w-full max-w-[1120px] px-2 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]" aria-label="Controles del partido">
+        <nav className="relative z-20 mx-auto w-full max-w-[1120px] px-2 max-[299px]:px-1.5 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]" aria-label="Controles del partido">
           {(m.finished || m.phase === 'half_time') && busy ? <div className="h-11" /> : m.phase === 'half_time' ? (
-            <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={() => setPanel('subs')} className={cx(ctrl, 'px-3.5 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')}>Cambios</button>
-              <Button size="lg" onClick={startSecond} className="!h-11"><PlayIcon className="w-4 h-4" />Iniciar 2ª parte</Button>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setPanel('tactics')} className={cx(ctrl, 'px-3 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Táctica"><TacticIcon /><span className="hidden sm:inline">Táctica</span></button>
-                <button type="button" onClick={() => setSheet('stats')} className={cx(ctrl, 'w-11 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Datos del partido"><StatsIcon /></button>
+            <div className="flex items-center justify-between gap-2 max-[359px]:gap-1.5 max-[299px]:gap-1">
+              <button type="button" onClick={() => setPanel('subs')} className={cx(ctrl, 'px-3.5 max-[359px]:px-2.5 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')}>Cambios</button>
+              <Button size="lg" onClick={startSecond} className="!h-11 shrink-0 max-[359px]:!px-3.5"><PlayIcon className="w-4 h-4" /><span><span className="max-[359px]:hidden">Iniciar </span>2ª parte</span></Button>
+              <div className="flex items-center gap-2 max-[359px]:gap-1.5 max-[299px]:gap-1">
+                {/* en las pantallas más estrechas, la táctica está en «Cambios» (pestaña «Táctica») */}
+                <button type="button" onClick={() => setPanel('tactics')} className={cx(ctrl, 'px-3 max-[359px]:px-0 max-[359px]:w-10 max-[299px]:w-9 max-[339px]:hidden bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Táctica"><TacticIcon /><span className="hidden sm:inline">Táctica</span></button>
+                <button type="button" onClick={() => setSheet('stats')} className={cx(ctrl, 'w-11 max-[359px]:w-10 max-[299px]:w-9 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Datos del partido"><StatsIcon /></button>
               </div>
             </div>
           ) : !m.finished ? (
-            <div className="flex items-center justify-between gap-2">
-              <div className="relative">
-                <button type="button" onClick={() => setSkipOpen((o) => !o)} className={cx(ctrl, 'px-3.5 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-expanded={skipOpen}>Saltar<SkipIcon className="w-4 h-4" /></button>
+            <div className="flex items-center justify-between gap-2 max-[359px]:gap-1.5 max-[299px]:gap-1">
+              <div className="relative shrink-0">
+                <button type="button" onClick={() => setSkipOpen((o) => !o)} className={cx(ctrl, 'px-3.5 max-[359px]:px-2.5 max-[339px]:w-10 max-[299px]:w-9 max-[339px]:px-0 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-expanded={skipOpen} aria-label="Saltar"><span className="max-[339px]:hidden">Saltar</span><SkipIcon className="w-4 h-4" /></button>
                 {skipOpen && (
                   <div className="absolute bottom-full left-0 mb-2 w-48 osm-panel rounded-2xl p-1.5 osm-bubble-in">
                     {(m.phase === 'pre_match' || m.phase === 'first_half') && <button type="button" onClick={skipHT} className="w-full text-left rounded-xl px-3 py-2.5 font-osm text-[16px] font-bold uppercase text-text-primary hover:bg-surface-700">Al descanso</button>}
@@ -497,14 +500,14 @@ export default function LiveMatch() {
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setPaused((p) => !p)} className={cx(ctrl, 'w-11 osm-btn')} aria-label={paused ? 'Reanudar' : 'Pausa'}>{paused ? <PlayIcon className="w-4 h-4" /> : <PauseIcon className="w-4 h-4" />}</button>
-                <button type="button" onClick={cycleSpeed} className={cx(ctrl, 'w-14 osm-btn text-[18px]')} aria-label="Velocidad">{speed}X</button>
+              <div className="flex items-center gap-2 max-[359px]:gap-1.5 max-[299px]:gap-1">
+                <button type="button" onClick={() => setPaused((p) => !p)} className={cx(ctrl, 'w-11 max-[359px]:w-10 max-[299px]:w-9 osm-btn')} aria-label={paused ? 'Reanudar' : 'Pausa'}>{paused ? <PlayIcon className="w-4 h-4" /> : <PauseIcon className="w-4 h-4" />}</button>
+                <button type="button" onClick={cycleSpeed} className={cx(ctrl, 'w-14 max-[359px]:w-11 max-[299px]:w-10 osm-btn text-[18px]')} aria-label="Velocidad">{speed}X</button>
               </div>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => toggleCrowd()} className={cx(ctrl, 'w-11 border', crowdOn ? 'bg-accent/15 border-accent/60 text-accent' : 'bg-surface-800/90 border-border-strong text-text-primary')} aria-label={crowdOn ? 'Silenciar la afición' : 'Activar el sonido de la afición'} aria-pressed={crowdOn}><SpeakerIcon on={crowdOn} /></button>
-                <button type="button" onClick={() => setPanel('subs')} className={cx(ctrl, 'px-3 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Táctica"><TacticIcon /><span className="hidden sm:inline">Táctica</span></button>
-                <button type="button" onClick={() => setSheet('stats')} className={cx(ctrl, 'w-11 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Datos del partido"><StatsIcon /></button>
+              <div className="flex items-center gap-2 max-[359px]:gap-1.5 max-[299px]:gap-1">
+                <button type="button" onClick={() => toggleCrowd()} className={cx(ctrl, 'w-11 max-[359px]:w-10 max-[299px]:w-9 border', crowdOn ? 'bg-accent/15 border-accent/60 text-accent' : 'bg-surface-800/90 border-border-strong text-text-primary')} aria-label={crowdOn ? 'Silenciar la afición' : 'Activar el sonido de la afición'} aria-pressed={crowdOn}><SpeakerIcon on={crowdOn} /></button>
+                <button type="button" onClick={() => setPanel('subs')} className={cx(ctrl, 'px-3 max-[359px]:px-0 max-[359px]:w-10 max-[299px]:w-9 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Táctica"><TacticIcon /><span className="hidden sm:inline">Táctica</span></button>
+                <button type="button" onClick={() => setSheet('stats')} className={cx(ctrl, 'w-11 max-[359px]:w-10 max-[299px]:w-9 bg-surface-800/90 border border-border-strong hover:bg-surface-700 text-text-primary')} aria-label="Datos del partido"><StatsIcon /></button>
               </div>
             </div>
           ) : <div className="h-11" />}
@@ -516,9 +519,9 @@ export default function LiveMatch() {
       {sheet && (
         <div className="fixed inset-0 z-[60] flex items-end lg:items-stretch lg:justify-end">
           <div className="absolute inset-0 bg-black/55" onClick={() => setSheet(null)} />
-          <div className="relative w-full lg:w-[440px] max-h-[86vh] lg:max-h-none lg:h-full bg-surface-800 border border-border-strong rounded-t-3xl lg:rounded-none lg:rounded-l-3xl overflow-hidden flex flex-col animate-slide-up">
+          <div className="relative w-full lg:w-[440px] max-h-86d lg:max-h-none lg:h-full bg-surface-800 border border-border-strong rounded-t-3xl lg:rounded-none lg:rounded-l-3xl overflow-hidden flex flex-col animate-slide-up pb-[env(safe-area-inset-bottom)]">
             <div className="flex items-center gap-2 px-4 pt-4 pb-3 border-b border-border-default">
-              <div className="flex gap-1.5 overflow-x-auto scrollbar-hide flex-1">
+              <div className="flex flex-wrap gap-1.5 flex-1 min-w-0">
                 {[['stats', 'Estadísticas'], ['lineups', m.finished ? 'Notas' : 'Alineaciones'], ['feed', 'Comentarios'], ['results', 'Otros partidos']].map(([k, l]) => (
                   <button key={k} type="button" onClick={() => setSheet(k)} className={cx('px-3.5 h-8 rounded-full text-[12.5px] font-semibold whitespace-nowrap border transition-colors', sheet === k ? 'bg-text-primary text-surface-900 border-transparent' : 'text-text-secondary border-border-strong hover:bg-surface-700')}>{l}</button>
                 ))}
@@ -573,7 +576,7 @@ function TacticalCenter({ m, side, initialTab, onClose, bump, autoSubs, onAutoSu
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4">
       <div className="absolute inset-0 bg-overlay" onClick={injuredPid ? undefined : onClose} />
-      <div className="relative w-full max-w-3xl bg-surface-800 border border-border-strong rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto animate-slide-up">
+      <div className="relative w-full max-w-3xl bg-surface-800 border border-border-strong rounded-t-2xl sm:rounded-2xl max-h-92d overflow-y-auto animate-slide-up pb-[env(safe-area-inset-bottom)]">
         <div className="px-5 py-4 border-b border-border-default flex items-center justify-between sticky top-0 bg-surface-800 z-10">
           <div>
             <h3 className="font-heading text-lg font-semibold text-text-primary">Centro táctico</h3>

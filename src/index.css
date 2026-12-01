@@ -113,7 +113,7 @@
 }
 
 @layer base {
-  html { -webkit-tap-highlight-color: transparent; font-size: 14px; }
+  html { -webkit-tap-highlight-color: transparent; font-size: 14px; background-color: var(--surface-900); }
   body {
     min-height: 100vh;
     font-feature-settings: "ss01", "cv11";
@@ -127,8 +127,13 @@
     html, body { height: 100%; overflow: hidden; }
     body { background-color: var(--frame-out); background-image: none; }
     #root {
-      position: relative; width: 100%; max-width: 440px; height: 100vh; height: 100dvh; margin: 0 auto;
-      overflow: hidden; transform: translateZ(0);
+      position: relative; width: 100%; max-width: 440px; height: 100vh; margin: 0 auto;
+      /* la columna empieza en un píxel entero (si no, en pantallas de ancho impar el texto se ve borroso) */
+      margin-left: max(0px, round(down, calc((100vw - 440px) / 2), 1px));
+      overflow: hidden;
+      /* transform 2D (no translateZ): basta para que lo «fixed» quede dentro de la columna y no crea una capa aparte
+         en la tarjeta gráfica, que en algunas pantallas se pintaba desenfocada */
+      transform: translateX(0);
       background-color: var(--surface-900);
       background-image: radial-gradient(520px 360px at 90% -8%, var(--glow), transparent 62%);
       box-shadow: 0 0 0 1px var(--border-strong), 0 0 90px -10px rgba(0, 0, 0, 0.7);
@@ -243,20 +248,64 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
 ::-webkit-scrollbar-thumb { background: var(--surface-600); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 
 .tip-card { background: color-mix(in oklab, var(--accent) 7%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 22%, transparent); }
-.glass { backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
-/* Móviles y tabletas: sin desenfoque de fondo. En los móviles modestos el desenfoque se recalcula en cada fotograma al
-   desplazarse (cabecera, barra inferior, fondo de las ventanas) y la interfaz va a tirones o parece bloqueada. Las barras
-   pasan a fondo opaco, con el mismo color. */
-@media (pointer: coarse) {
-  .glass, [class*="backdrop-blur"] { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-  .glass[class*="bg-surface-800"] { background-color: var(--surface-800) !important; }
-  .glass[class*="bg-surface-900"] { background-color: var(--surface-900) !important; }
+/* Sin desenfoque de fondo en ningún dispositivo: con él, lo que pasaba por debajo de la barra de arriba, de la de abajo
+   o de una ventana se veía borroso (y en los móviles modestos iba a tirones). Las barras tienen fondo opaco, del mismo
+   color. Además, en el iPhone (iOS 26 o posterior) el desenfoque en la barra de arriba impide que Safari pinte la zona
+   de la hora del color del juego. */
+.glass, [class*="backdrop-blur"] { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.glass[class*="bg-surface-800"] { background-color: var(--surface-800) !important; }
+.glass[class*="bg-surface-900"] { background-color: var(--surface-900) !important; }
+
+/* iPhone y iPad con iOS 26 o posterior (Safari y la app de la pantalla de inicio): si arriba del todo no hay una barra
+   fija, opaca y de lado a lado, el sistema pone un desenfoque bajo la hora y la batería que baja unos 40 puntos más y
+   emborrona la parte de arriba de la pantalla (el marcador del partido, la cabecera, las ventanas). Con esta franja
+   (invisible: su color solo se «declara», recortado al texto, que no tiene) Safari pinta esa zona del color del juego y
+   no desenfoca nada. No recibe toques y en el resto de navegadores no hace nada. */
+#mfc-edge {
+  display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647; pointer-events: none;
+  height: 11px; height: max(11px, env(safe-area-inset-top));
+  background-color: var(--surface-900); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Nombres completos en todas partes: en lugar de cortar con «…», el texto baja a la línea siguiente */
+.truncate { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; min-width: 0; }
+
+/* Tablas con muchas columnas (plantilla) en móviles: menos margen en cada celda para que quepan enteras, sin tener que
+   deslizar de lado */
+@media (max-width: 439px) {
+  .tbl-tight th, .tbl-tight td { padding-left: 4px; padding-right: 4px; }
+  .tbl-tight th:first-child, .tbl-tight td:first-child { padding-left: 10px; }
+  .tbl-tight th:last-child, .tbl-tight td:last-child { padding-right: 10px; }
+  .tbl-tight th { width: auto; }
+}
+@media (max-width: 299px) {
+  .tbl-tight th, .tbl-tight td { padding-left: 2px; padding-right: 2px; }
+  .tbl-tight th:first-child, .tbl-tight td:first-child { padding-left: 8px; }
+  .tbl-tight th:last-child, .tbl-tight td:last-child { padding-right: 8px; }
+}
+
+/* alturas de las ventanas sin contar las barras del navegador (dvh); vh en navegadores antiguos */
+.max-h-86d { max-height: 86vh; }
+.max-h-92d { max-height: 92vh; }
+.min-h-dvh-safe { min-height: 100vh; }
+@supports (height: 1dvh) {
+  .max-h-86d { max-height: 86dvh; }
+  .max-h-92d { max-height: 92dvh; }
+  .min-h-dvh-safe { min-height: 100dvh; }
+  body { min-height: 100dvh; }
+  @media (min-width: 520px) { #root { height: 100dvh; } }
 }
 .num { font-family: var(--font-heading); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
 /* ───────────── Partido en directo (estilo OSM): estadio, marcador, línea de tiempo y jugadas ───────────── */
 /* Partido en directo: misma paleta que el menú (verde pizarra y lima; en modo claro, la del modo claro) */
-.osm-stage { background: var(--surface-900); color: var(--text-primary); }
+.osm-stage { background: var(--surface-900); color: var(--text-primary); overflow: hidden; }
+/* clip (no hidden): ni el foco ni un scrollIntoView pueden desplazar de lado el partido o la columna (con hidden, tocar un
+   botón medio tapado lo movía unos píxeles). En navegadores antiguos se queda en hidden. */
+@supports (overflow: clip) {
+  .osm-stage { overflow: clip; }
+  @media (min-width: 520px) { #root { overflow: clip; } }
+}
 .osm-bg { position: absolute; inset: 0; background-size: cover; background-position: center 42%; transform: scale(1.04); filter: grayscale(1) contrast(1.05); }
 .osm-bg::after {
   content: ''; position: absolute; inset: 0;
@@ -293,9 +342,11 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
 }
 .osm-btn { color: var(--on-accent); background: var(--accent); box-shadow: 0 6px 16px -8px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
 .osm-btn:hover { background: var(--accent-strong); }
-.osm-row { animation: osm-row-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.osm-in-l { animation: osm-pill-l 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.osm-in-r { animation: osm-pill-r 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* Entradas animadas: «backwards» (no «both») para que, al terminar, la animación deje de aplicarse y el elemento vuelva a
+   pintarse normal. Con «both» el iPhone lo dejaba en una capa aparte que a veces se veía desenfocada. */
+.osm-row { animation: osm-row-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.osm-in-l { animation: osm-pill-l 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.osm-in-r { animation: osm-pill-r 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 @keyframes osm-row-in { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
 @keyframes osm-pill-l { from { opacity: 0; transform: translateX(34px) scale(0.92); } to { opacity: 1; transform: none; } }
 @keyframes osm-pill-r { from { opacity: 0; transform: translateX(-34px) scale(0.92); } to { opacity: 1; transform: none; } }
@@ -306,19 +357,19 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
   70% { opacity: var(--o, 1); }
   100% { opacity: 0; transform: translate(-50%, -80px) scale(1.1) rotate(var(--r, 0deg)); }
 }
-.osm-pop { animation: osm-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
-@keyframes osm-pop { 0% { opacity: 0; transform: scale(0.35); } 60% { opacity: 1; transform: scale(1.1); } 100% { opacity: 1; transform: scale(1); } }
-.osm-stamp { animation: osm-stamp 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-@keyframes osm-stamp { 0% { opacity: 0; transform: scale(1.9) rotate(-14deg); } 65% { opacity: 1; transform: scale(0.9) rotate(0deg); } 100% { opacity: 1; transform: scale(1) rotate(0deg); } }
-.osm-net-r { animation: osm-net-r 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.osm-net-l { animation: osm-net-l 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.osm-pop { animation: osm-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+@keyframes osm-pop { 0% { opacity: 0; transform: scale(0.35); } 60% { opacity: 1; transform: scale(1.1); } 100% { opacity: 1; transform: none; } }
+.osm-stamp { animation: osm-stamp 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+@keyframes osm-stamp { 0% { opacity: 0; transform: scale(1.9) rotate(-14deg); } 65% { opacity: 1; transform: scale(0.9) rotate(0deg); } 100% { opacity: 1; transform: none; } }
+.osm-net-r { animation: osm-net-r 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.osm-net-l { animation: osm-net-l 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 @keyframes osm-net-r { from { opacity: 0; translate: 70px 0; } to { opacity: 1; translate: 0 0; } }
 @keyframes osm-net-l { from { opacity: 0; translate: -70px 0; } to { opacity: 1; translate: 0 0; } }
 .osm-bulge { animation: osm-bulge 0.5s ease-out; }
 @keyframes osm-bulge { 0% { scale: 1 1; } 30% { scale: 1.09 1.05; } 100% { scale: 1 1; } }
 .osm-shake { animation: osm-shake 0.32s linear; }
 @keyframes osm-shake { 0%, 100% { translate: 0 0; } 20% { translate: -5px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
-.osm-bubble-in { animation: osm-bubble-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.osm-bubble-in { animation: osm-bubble-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
 @keyframes osm-bubble-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
 .var-scan { background: repeating-linear-gradient(0deg, color-mix(in oklab, var(--accent) 13%, transparent) 0 2px, transparent 2px 5px); animation: var-scan 1.4s linear infinite; }
 @keyframes var-scan { from { background-position: 0 0; } to { background-position: 0 50px; } }

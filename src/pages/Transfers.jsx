@@ -139,9 +139,10 @@ function Market() {
         {dirty && <div className="px-4 py-2 border-b border-border-default text-[11px] text-accent-gold">Has cambiado los filtros: pulsa «Ver jugadores» para actualizar la lista.</div>}
         <table className="w-full">
           <thead className="border-b border-border-default"><tr className="text-[11px] font-semibold text-text-muted">
-            <th className="pl-4 pr-2 py-2.5 text-left w-12">Pos</th><th className="px-2 py-2.5 text-left">Jugador</th><th className="px-2 py-2.5 text-left hidden md:table-cell">Club</th>
-            <th className="px-2 py-2.5 text-center">Edad</th><th className="px-2 py-2.5 text-center">Media</th><th className="px-2 py-2.5 text-center hidden sm:table-cell">Pot.</th>
-            <th className="px-2 py-2.5 text-right">Valor</th><th className="px-2 py-2.5 pr-4 text-right">Acción</th>
+            {/* todo cabe en la pantalla del móvil: la edad va bajo el nombre y el precio encima del botón «Fichar» */}
+            <th className="pl-4 max-[359px]:pl-3 pr-2 py-2.5 text-left w-12">Pos</th><th className="px-2 py-2.5 text-left">Jugador</th><th className="px-2 py-2.5 text-left hidden md:table-cell">Club</th>
+            <th className="px-2 py-2.5 text-center hidden md:table-cell">Edad</th><th className="px-1.5 py-2.5 text-center max-[359px]:hidden">Media</th><th className="px-2 py-2.5 text-center hidden sm:table-cell">Pot.</th>
+            <th className="px-2 py-2.5 pr-4 max-[359px]:pr-3 text-right">Precio</th>
           </tr></thead>
           <tbody>
             {list.map((p) => {
@@ -149,17 +150,20 @@ function Market() {
               const c = p.club ? state.clubs[p.club] : null
               return (
                 <tr key={p.id} className="player-row border-t border-border-default">
-                  <td className="pl-4 pr-2 py-2"><PosBadge pos={p.pos} /></td>
-                  <td className="px-2 py-2 min-w-[160px]"><button type="button" onClick={() => openPlayer(p.id)} className="flex items-center gap-2 text-left group"><Flag code={p.flag} title={p.nat} /><span className="min-w-0"><span className="block text-sm font-medium text-text-primary group-hover:text-accent truncate">{p.name}</span><span className="md:hidden flex items-center gap-1 text-[11px] text-text-muted truncate" data-testid="club-jugador">{c ? <><Crest id={c.id} className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{c.name}</span></> : <><FreeAgentCrest className="w-3.5 h-3.5 shrink-0" /><span>{FREE_AGENTS}</span></>}</span></span></button></td>
+                  <td className="pl-4 max-[359px]:pl-3 pr-2 max-[359px]:pr-1 py-2"><div className="flex flex-col items-center gap-1"><PosBadge pos={p.pos} /><span className="min-[360px]:hidden"><RatingBadge value={p.ovr} size="sm" /></span></div></td>
+                  <td className="px-2 py-2"><button type="button" onClick={() => openPlayer(p.id)} className="flex items-center gap-2 text-left group"><Flag code={p.flag} title={p.nat} /><span className="min-w-0"><span className="block text-sm font-medium leading-tight text-text-primary group-hover:text-accent truncate">{p.name}</span><span className="md:hidden flex items-start gap-1 mt-0.5 text-[11px] leading-tight text-text-muted" data-testid="club-jugador">{c ? <><Crest id={c.id} className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{c.name}</span></> : <><FreeAgentCrest className="w-3.5 h-3.5 shrink-0" /><span>{FREE_AGENTS}</span></>}</span><span className="md:hidden block mt-0.5 text-[11px] leading-tight text-text-muted">{p.age} años</span></span></button></td>
                   <td className="px-2 py-2 hidden md:table-cell">{c ? <span className="flex items-center gap-2 min-w-0"><Crest id={c.id} className="w-5 h-5" /><span className="min-w-0"><span className="block text-xs text-text-body truncate max-w-[150px]">{c.name}</span><span className="block text-[10px] text-text-faint truncate max-w-[150px]">{LEAGUE_BY_ID[c.league]?.short || COUNTRIES[c.country]?.name}</span></span></span> : <span className="flex items-center gap-2 min-w-0"><FreeAgentCrest className="w-5 h-5" /><span className="text-xs text-accent-green font-semibold">{FREE_AGENTS}</span></span>}</td>
-                  <td className="px-2 py-2 text-center text-sm text-text-body tabular-nums">{p.age}</td>
-                  <td className="px-2 py-2 text-center"><RatingBadge value={p.ovr} size="sm" /></td>
+                  <td className="px-2 py-2 text-center text-sm text-text-body tabular-nums hidden md:table-cell">{p.age}</td>
+                  <td className="px-1.5 py-2 text-center max-[359px]:hidden"><RatingBadge value={p.ovr} size="sm" /></td>
                   <td className="px-2 py-2 text-center text-xs font-semibold text-text-secondary hidden sm:table-cell">{p.scouted ? (p.pot[0] === p.pot[1] ? p.pot[1] : `${p.pot[0]}-${p.pot[1]}`) : '?'}</td>
-                  <td className="px-2 py-2 text-right text-sm font-medium text-text-primary tabular-nums">{money(userPrice(state, p.id))}</td>
-                  <td className="px-2 py-2 pr-4">
-                    <div className="flex items-center justify-end gap-1">
-                      <button type="button" onClick={() => follow(p.id)} className={cx('w-8 h-8 rounded-md inline-flex items-center justify-center', followed ? 'text-accent-gold' : 'text-text-muted hover:text-text-primary')} title={followed ? 'Dejar de seguir' : 'Seguir'} aria-label={followed ? 'Dejar de seguir' : 'Seguir'}><StarIcon filled={followed} /></button>
-                      <Button size="sm" variant="outline" onClick={() => setModal({ type: 'negotiate', kind: p.club ? 'buy' : 'free', pid: p.id })}>Fichar</Button>
+                  <td className="px-2 py-2 pr-4 max-[359px]:pr-3">
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="text-sm font-medium text-text-primary tabular-nums whitespace-nowrap">{money(userPrice(state, p.id))}</span>
+                      <div className="flex items-center justify-end gap-1">
+                        {/* en las pantallas más estrechas (menos de 360 px), «Seguir» está en la ficha del jugador y la media va bajo la posición */}
+                        <button type="button" onClick={() => follow(p.id)} className={cx('w-8 h-8 rounded-md inline-flex items-center justify-center max-[359px]:hidden', followed ? 'text-accent-gold' : 'text-text-muted hover:text-text-primary')} title={followed ? 'Dejar de seguir' : 'Seguir'} aria-label={followed ? 'Dejar de seguir' : 'Seguir'}><StarIcon filled={followed} /></button>
+                        <Button size="sm" variant="outline" className="max-[359px]:px-3" onClick={() => setModal({ type: 'negotiate', kind: p.club ? 'buy' : 'free', pid: p.id })}>Fichar</Button>
+                      </div>
                     </div>
                   </td>
                 </tr>

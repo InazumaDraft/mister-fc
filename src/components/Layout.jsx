@@ -34,13 +34,13 @@ function ThemeToggle({ className }) {
 export function AppBar() {
   const { state, navigate } = useGame()
   return (
-    <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
+    <div className="pt-[env(safe-area-inset-top)]"><div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
       <Wordmark size="sm" onClick={() => navigate(state ? 'inicio' : 'nueva')} />
       <div className="flex items-center gap-2">
         <span className="hidden md:inline-flex items-center gap-2 text-xs font-semibold text-text-secondary rounded-full border border-border-default px-3 h-8">Mundo · {LEAGUES.length} ligas · {seasonLabel(state)}</span>
         <ThemeToggle />
       </div>
-    </div>
+    </div></div>
   )
 }
 
@@ -138,7 +138,7 @@ export function TopBar() {
         <button type="button" onClick={() => navigate('inicio')} className="lg:hidden flex items-center gap-2.5 min-w-0" aria-label="Inicio">
           <Crest id={club.id} className="w-8 h-8" />
           <span className="min-w-0 text-left">
-            <span className="block font-heading font-bold text-[15px] text-text-primary leading-tight truncate">{club.name}</span>
+            <span className="block font-heading font-bold text-[15px] max-[359px]:text-[14px] text-text-primary leading-tight truncate">{club.name}</span>
             <span className="block text-[11px] text-text-muted">{capitalize(fmtWeekday(state.date))} {fmtDateShort(state.date)}</span>
           </span>
         </button>
@@ -166,18 +166,18 @@ export function TopBar() {
               <button type="button" title="Simular partido" aria-label="Simular partido" onClick={() => { if (state.date < next.date) continueGame(); else kickOff('sim') }} className="hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-full border border-border-strong bg-surface-800 text-text-secondary hover:text-text-primary">
                 <FastIcon className="w-4 h-4" />
               </button>
-              <button type="button" onClick={continueGame} className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 rounded-full bg-accent hover:bg-accent-strong text-on-accent font-bold text-[13px] shadow-[0_8px_24px_-10px_var(--accent)] transition-colors">
+              <button type="button" onClick={continueGame} className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 max-[359px]:pl-3.5 max-[359px]:pr-3.5 rounded-full bg-accent hover:bg-accent-strong text-on-accent font-bold text-[13px] whitespace-nowrap shadow-[0_8px_24px_-10px_var(--accent)] transition-colors">
                 {today ? 'Jugar partido' : 'Continuar'}
-                <span className="w-7 h-7 rounded-full bg-black/10 flex items-center justify-center"><ChevronRight className="w-4 h-4" /></span>
+                <span className="w-7 h-7 rounded-full bg-black/10 flex items-center justify-center max-[359px]:hidden"><ChevronRight className="w-4 h-4" /></span>
               </button>
             </>
           ) : !state.seasonOver ? (
-            <button type="button" onClick={continueGame} title="Sin partidos a la vista: el resto de competiciones sigue en juego" className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 rounded-full bg-accent hover:bg-accent-strong text-on-accent font-bold text-[13px] shadow-[0_8px_24px_-10px_var(--accent)] transition-colors">
+            <button type="button" onClick={continueGame} title="Sin partidos a la vista: el resto de competiciones sigue en juego" className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 max-[359px]:pl-3.5 max-[359px]:pr-3.5 whitespace-nowrap rounded-full bg-accent hover:bg-accent-strong text-on-accent font-bold text-[13px] shadow-[0_8px_24px_-10px_var(--accent)] transition-colors">
               Continuar
-              <span className="w-7 h-7 rounded-full bg-black/10 flex items-center justify-center"><ChevronRight className="w-4 h-4" /></span>
+              <span className="w-7 h-7 rounded-full bg-black/10 flex items-center justify-center max-[359px]:hidden"><ChevronRight className="w-4 h-4" /></span>
             </button>
           ) : (
-            <button type="button" onClick={() => navigate('temporada')} className="inline-flex items-center h-10 px-4 rounded-full bg-accent-gold text-[#2b1b00] font-bold text-[13px]">Resumen de temporada</button>
+            <button type="button" onClick={() => navigate('temporada')} className="inline-flex items-center h-10 px-4 max-[359px]:px-3 rounded-full bg-accent-gold text-[#2b1b00] font-bold text-[13px] leading-tight text-center">Resumen de temporada</button>
           )}
         </div>
       </div>
@@ -204,13 +204,13 @@ export function BottomNav() {
           const Icon = it.icon
           return (
             <button key={it.id} type="button" onClick={() => navigate(it.id)} className="flex flex-col items-center gap-1 py-1 text-[10px] font-semibold">
-              <span className={cx('h-7 w-12 rounded-full flex items-center justify-center transition-colors', active ? 'bg-accent text-on-accent' : 'text-text-muted')}><Icon className="w-[18px] h-[18px]" /></span>
+              <span className={cx('h-7 w-12 max-[319px]:w-10 rounded-full flex items-center justify-center transition-colors', active ? 'bg-accent text-on-accent' : 'text-text-muted')}><Icon className="w-[18px] h-[18px]" /></span>
               <span className={active ? 'text-text-primary' : 'text-text-muted'}>{it.label}</span>
             </button>
           )
         })}
         <button type="button" onClick={() => setModal({ type: 'more' })} className="flex flex-col items-center gap-1 py-1 text-[10px] font-semibold text-text-muted">
-          <span className="h-7 w-12 rounded-full flex items-center justify-center"><MenuIcon className="w-[18px] h-[18px]" /></span>Más
+          <span className="h-7 w-12 max-[319px]:w-10 rounded-full flex items-center justify-center"><MenuIcon className="w-[18px] h-[18px]" /></span>Más
         </button>
       </div>
     </nav>

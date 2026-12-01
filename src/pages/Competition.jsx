@@ -47,7 +47,7 @@ function CompPicker({ value, onChange }) {
   return (
     <Picker value={value} onChange={onChange} options={options} label="Elegir competición" title="Competición" search
       prefix={<span className="text-[11px] font-semibold text-text-muted whitespace-nowrap mr-0.5">Competición</span>}
-      className="rounded-full border border-border-strong bg-surface-800 pl-3 pr-3 h-10 max-w-full" valueClassName="text-sm font-semibold text-text-primary max-w-[52vw] sm:max-w-xs" testId="comp-picker" />
+      className="rounded-[20px] border border-border-strong bg-surface-800 pl-3 pr-3 min-h-10 py-1 max-w-full" valueClassName="text-sm font-semibold leading-tight text-text-primary max-w-[52vw] sm:max-w-xs" testId="comp-picker" />
   )
 }
 function compHasUser(state, id) {
@@ -217,7 +217,7 @@ function GroupGrid({ comp, sIdx, zones, title }) {
           <Picker value={sel} onChange={(v) => setSel(Number(v))} label="Elegir grupo" title="Grupo"
             options={[...s.groups.map((g, gi) => ({ value: gi, label: g.name, sub: gi === mine ? 'Tu grupo' : null })), { value: -1, label: `Todos los grupos (${s.groups.length})` }]}
             prefix={<span className="text-[11px] font-semibold text-text-muted mr-0.5">Grupo</span>}
-            className="rounded-full border border-border-strong bg-surface-800 pl-3 pr-3 h-10 max-w-full" valueClassName="text-sm font-semibold text-text-primary max-w-[56vw] sm:max-w-xs" />
+            className="rounded-[20px] border border-border-strong bg-surface-800 pl-3 pr-3 min-h-10 py-1 max-w-full" valueClassName="text-sm font-semibold leading-tight text-text-primary max-w-[56vw] sm:max-w-xs" />
           {sel >= 0 && (
             <div className="inline-flex items-center gap-1">
               <button type="button" aria-label="Grupo anterior" onClick={() => setSel((sel - 1 + s.groups.length) % s.groups.length)} className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-border-strong bg-surface-800 text-text-secondary hover:text-text-primary"><ChevronLeft className="w-4 h-4" /></button>
@@ -483,7 +483,7 @@ function Results({ compId }) {
           <Picker value={g1} onChange={(v) => setGSel(Number(v))} label="Elegir grupo" title="Grupo"
             options={[...stg.groups.map((g, gi) => ({ value: gi, label: g.name, sub: gi === myG ? 'Tu grupo' : null })), { value: -1, label: `Todos los grupos (${nG})` }]}
             prefix={<span className="text-[11px] font-semibold text-text-muted mr-0.5">Grupo</span>}
-            className="rounded-full border border-border-strong bg-surface-800 pl-3 pr-3 h-10 max-w-full" valueClassName="text-sm font-semibold text-text-primary max-w-[56vw] sm:max-w-xs" />
+            className="rounded-[20px] border border-border-strong bg-surface-800 pl-3 pr-3 min-h-10 py-1 max-w-full" valueClassName="text-sm font-semibold leading-tight text-text-primary max-w-[56vw] sm:max-w-xs" />
           {g1 >= 0 && (
             <div className="inline-flex items-center gap-1">
               <button type="button" aria-label="Grupo anterior" onClick={() => setGSel((g1 - 1 + nG) % nG)} className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-border-strong bg-surface-800 text-text-secondary hover:text-text-primary"><ChevronLeft className="w-4 h-4" /></button>

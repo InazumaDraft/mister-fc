@@ -237,10 +237,11 @@ export function SummaryCard({ label, value, sub, accent, icon }) {
 }
 export function Tabs({ tabs, value, onChange, className }) {
   return (
-    <div className={cx('flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1', className)}>
+    // todas las pestañas a la vista: si no caben en una fila, pasan a la siguiente (antes se escondían por la derecha)
+    <div className={cx('flex flex-wrap items-center gap-1.5 pb-1', className)}>
       {tabs.map((t) => (
         <button key={t.id} type="button" onClick={() => onChange(t.id)}
-          className={cx('inline-flex items-center px-4 h-9 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors',
+          className={cx('inline-flex items-center px-4 max-[359px]:px-3 h-9 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors',
             value === t.id ? 'bg-text-primary text-surface-900 border-transparent' : 'text-text-secondary border-border-strong hover:text-text-primary hover:bg-surface-700')}>
           {t.label}{t.count != null && <span className={cx('ml-1.5 px-1.5 rounded-full text-[10px] leading-4', value === t.id ? 'bg-surface-900/15' : 'bg-surface-700 text-text-muted')}>{t.count}</span>}
         </button>
@@ -250,10 +251,10 @@ export function Tabs({ tabs, value, onChange, className }) {
 }
 export function Segmented({ options, value, onChange, size = 'md', className }) {
   return (
-    <div className={cx('inline-flex bg-surface-700 rounded-full p-1 border border-border-default', className)}>
+    <div className={cx('inline-flex flex-wrap max-w-full bg-surface-700 rounded-[18px] p-1 border border-border-default', className)}>
       {options.map((o) => (
         <button key={o.id} type="button" onClick={() => onChange(o.id)} title={o.title}
-          className={cx('rounded-full font-semibold transition-colors whitespace-nowrap', size === 'sm' ? 'text-[11px] px-2.5 h-7' : 'text-xs px-3.5 h-8',
+          className={cx('rounded-full font-semibold transition-colors whitespace-nowrap', size === 'sm' ? 'text-[11px] px-2.5 max-[359px]:px-2 h-7' : 'text-xs px-3.5 max-[359px]:px-2.5 h-8',
             value === o.id ? 'bg-text-primary text-surface-900 shadow-sm' : 'text-text-muted hover:text-text-primary')}>
           {o.label}
         </button>
