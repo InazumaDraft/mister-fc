@@ -7,6 +7,14 @@ import { simulateToEnd, matchResult } from './game/engine'
 import { removeItem, setItem, getItem } from './lib/storage'
 import { idbGet, idbSet, idbDel, packState, unpackState } from './lib/save'
 import { exportSaveBlob, downloadBlob, saveFileName, readSaveFile } from './lib/backup'
+import { onLayerEntry } from './lib/backstack'
+
+// última vez que el jugador tocó la pantalla, pulsó una tecla o se desplazó (para no guardar justo entonces)
+const lastInput = { t: 0 }
+if (typeof window !== 'undefined') {
+  const mark = () => { lastInput.t = Date.now() }
+  for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll']) window.addEventListener(ev, mark, { passive: true, capture: true })
+}
 import { ensureFacilities } from './game/facilities'
 import { ensureNations } from './game/world/nations'
 import { addMissingSeasonComps, upgradeSeasonCups } from './game/world/season'
@@ -104,12 +112,20 @@ export function GameProvider({ children }) {
   const persist = useCallback((s, delay = 2500) => {
     clearTimeout(saveTimer.current)
     pendingSave.current = s
-    // guardar cuando el navegador esté libre (empaquetar el mundo completo lleva unos cientos de ms)
+    // guardar cuando el navegador esté libre (empaquetar el mundo completo lleva unos cientos de ms; en un móvil modesto,
+    // más de un segundo con la pantalla parada): además se espera a que el jugador deje de tocar la pantalla o de
+    // desplazarse 1,5 s (como mucho 20 s), para que esa pausa no le pille a mitad de un toque
     const run = () => { if (pendingSave.current === s) { pendingSave.current = undefined; writeSave(s) } }
-    saveTimer.current = setTimeout(() => {
-      if (typeof window !== 'undefined' && window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 4000 })
-      else run()
-    }, delay)
+    const t0 = Date.now()
+    const arm = (ms) => {
+      saveTimer.current = setTimeout(() => {
+        if (pendingSave.current !== s) return
+        if (Date.now() - lastInput.t < 1500 && Date.now() - t0 < 20000) { arm(700); return }
+        if (typeof window !== 'undefined' && window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 4000 })
+        else run()
+      }, ms)
+    }
+    arm(delay)
   }, [writeSave])
   // Si la pestaña se oculta o se cierra con un guardado pendiente, se escribe en el acto
   useEffect(() => {
@@ -131,7 +147,12 @@ export function GameProvider({ children }) {
     const q = params ? '?' + new URLSearchParams(params).toString() : ''
     const next = { path: path || 'inicio', params: params ? Object.fromEntries(new URLSearchParams(params)) : {} }
     setRoute((cur) => (sameRoute(cur, next) ? cur : next))
-    try { if (window.location.hash !== '#/' + path + q) window.location.hash = '/' + path + q } catch { /* entorno sin hash */ }
+    try {
+      if (window.location.hash !== '#/' + path + q) {
+        if (onLayerEntry()) window.history.replaceState(null, '', '#/' + path + q)
+        else window.location.hash = '/' + path + q
+      }
+    } catch { /* entorno sin hash */ }
     try { window.scrollTo({ top: 0 }); document.getElementById('app-scroll')?.scrollTo({ top: 0 }) } catch { /* nada */ }
   }, [])
 

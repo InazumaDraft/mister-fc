@@ -91,6 +91,44 @@ Además, para iPhone:
 - `touch-action: manipulation`, para que no haga zoom al tocar dos veces un botón.
 - Ventanas con alto en `dvh`.
 
+**Móviles: ventanas, botón «atrás» y fluidez** (1 dic 2026):
+
+- **Selector de grupo atascado (corregido).** En «Nueva partida», el selector de grupo estaba dentro de una etiqueta
+  `<label>` y la ventana se dibujaba dentro de ella. Cada toque en la ventana (una opción, la ✕, el fondo) «pulsaba»
+  también la etiqueta, que volvía a abrir el selector. Parecía colgado y no se podía salir, en cualquier liga con más
+  de 2 grupos. No era un bucle de carga. Ahora la etiqueta es un `<div>`, y todas las ventanas (`Modal`, y con él los
+  selectores) se dibujan en una capa aparte, `#mfc-layer`, dentro de `#root` y al lado de la página (`createPortal`). Así
+  ningún elemento de la página recibe sus toques. Regla: nunca meter un `Picker` ni una ventana dentro de una `<label>`.
+- **Botón «atrás» del móvil** (`src/lib/backstack.js`):
+  - Cada ventana o selector abierto añade una entrada al historial, y «atrás» cierra la de arriba en vez de salir de la
+    pantalla. Lo usan `Modal` y el menú «Más».
+  - Si se cierra con la ✕, el fondo o una opción, se quita su entrada, y el siguiente «atrás» vuelve a la pantalla
+    anterior a la primera.
+  - Una ventana que sustituye a otra (club → palmarés) reutiliza la entrada.
+  - Cambiar de pantalla desde una ventana sustituye su entrada (`navigate` usa `replaceState`).
+- **Nueva partida:**
+  - Al tocar una liga, la página baja a «Elige tu club».
+  - Se ve un grupo cada vez; ya no está «Todos los grupos», que en Tercera Federación eran 324 clubes en una página.
+  - En el móvil, una barra fija abajo muestra el club elegido, con «Ver ficha» e «Iniciar».
+- **Selectores largos por partes.** Al abrir solo se dibujan las primeras 60 opciones (y hasta la elegida), y el resto al
+  bajar por la lista. El buscador busca en todas. El de competición tiene 340 opciones con 400 escudos: tardaba 1,85 s
+  en abrir en un móvil lento (CPU ×6) y ahora 0,42 s.
+- **Ligas de muchos grupos:**
+  - «Jornadas» muestra un grupo cada vez, empezando por el del usuario: 1,66 s → 0,31 s a CPU ×6.
+  - «Todos los grupos» (18 tablas) se dibuja de 2 en 2, una parte por fotograma (`src/lib/gradual.js`). La pantalla
+    sigue respondiendo mientras tanto: antes era un bloque de 3,1 s y ahora el más largo dura 0,39 s.
+- **Sin desenfoque en pantallas táctiles.** En `pointer: coarse` no hay `backdrop-filter`: la cabecera, la barra
+  inferior y el fondo de las ventanas usan el mismo color, opaco. El desenfoque se recalcula en cada fotograma al
+  desplazarse y en los móviles modestos va a tirones.
+- **Guardado sin pillar un toque.** Empaquetar el mundo para guardar para la pantalla un momento (unos 0,5 s aquí y más en
+  un móvil modesto). Por eso el guardado espera, además, a que el jugador lleve 1,5 s sin tocar ni desplazarse (como
+  mucho 20 s). No se trocea porque la partida modifica los jugadores en el sitio.
+- **Pruebas (Chromium y WebKit):**
+  - t60: selector de grupo (elegir, ✕, fondo).
+  - t61: «atrás» en 10 casos.
+  - t66: la página no salta al abrir y cerrar ventanas; selector por partes; buscador.
+  - t58 y t63: tiempos a CPU ×6.
+
 **Informe de errores.** `src/lib/diag.js` guarda los últimos errores y los cierres de golpe:
 
 - **Cierres de golpe:** se detectan con una marca en `sessionStorage` que solo se quita al cerrar, recargar o pasar a

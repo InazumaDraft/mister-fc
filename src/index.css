@@ -244,6 +244,14 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
 
 .tip-card { background: color-mix(in oklab, var(--accent) 7%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 22%, transparent); }
 .glass { backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
+/* Móviles y tabletas: sin desenfoque de fondo. En los móviles modestos el desenfoque se recalcula en cada fotograma al
+   desplazarse (cabecera, barra inferior, fondo de las ventanas) y la interfaz va a tirones o parece bloqueada. Las barras
+   pasan a fondo opaco, con el mismo color. */
+@media (pointer: coarse) {
+  .glass, [class*="backdrop-blur"] { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .glass[class*="bg-surface-800"] { background-color: var(--surface-800) !important; }
+  .glass[class*="bg-surface-900"] { background-color: var(--surface-900) !important; }
+}
 .num { font-family: var(--font-heading); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
 /* ───────────── Partido en directo (estilo OSM): estadio, marcador, línea de tiempo y jugadas ───────────── */

@@ -21,5 +21,6 @@ createRoot(document.getElementById('root')).render(
         </GameProvider>
       </ErrorBoundary>
     </div>
+    <div id="mfc-layer" />
   </StrictMode>,
 )

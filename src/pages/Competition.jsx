@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useGradual } from '../lib/gradual'
 import { useGame } from '../store'
 import { PageTitle, Tabs, Crest, FormChips, cx, Card, ChevronLeft, ChevronRight, Flag, Empty, TrophyIcon, Picker } from '../components/ui'
 import { ZoneLegend, ResultScore, zoneForRow, ZONE_STYLE } from '../components/widgets'
@@ -205,7 +206,9 @@ function GroupGrid({ comp, sIdx, zones, title }) {
   const many = s.groups.length > 4
   const mine = s.groups.findIndex((g) => g.teams.includes(state.clubId))
   const [sel, setSel] = useState(mine >= 0 ? mine : 0)
-  const shown = many && sel >= 0 ? [sel] : s.groups.map((g, gi) => gi)
+  const shownAll = many && sel >= 0 ? [sel] : s.groups.map((g, gi) => gi)
+  const nDraw = useGradual(shownAll.length, `${comp.id}:${sIdx}:${sel}`, 2, 2)
+  const shown = shownAll.slice(0, nDraw)
   return (
     <div className="space-y-3">
       {title && <h3 className="font-heading text-lg font-bold text-text-primary">{title}</h3>}
@@ -223,8 +226,8 @@ function GroupGrid({ comp, sIdx, zones, title }) {
           )}
         </div>
       )}
-      <div className={cx('grid gap-4', shown.length === 1 ? '' : s.groups.length >= 4 ? 'md:grid-cols-2 min-[1760px]:grid-cols-4' : s.groups.length === 3 ? 'min-[1500px]:grid-cols-3' : 'md:grid-cols-2')}>
-        {shown.map((gi) => { const g = s.groups[gi]; return <TableView key={gi} compact={shown.length > 1} rows={groupTable(state, comp, sIdx, gi)} zones={typeof zones === 'function' ? zones(g, gi) : zones} title={g.name} /> })}
+      <div className={cx('grid gap-4', shownAll.length === 1 ? '' : s.groups.length >= 4 ? 'md:grid-cols-2 min-[1760px]:grid-cols-4' : s.groups.length === 3 ? 'min-[1500px]:grid-cols-3' : 'md:grid-cols-2')}>
+        {shown.map((gi) => { const g = s.groups[gi]; return <TableView key={gi} compact={shownAll.length > 1} rows={groupTable(state, comp, sIdx, gi)} zones={typeof zones === 'function' ? zones(g, gi) : zones} title={g.name} /> })}
       </div>
     </div>
   )
@@ -452,8 +455,17 @@ function Results({ compId }) {
   const [sel, setSel] = useState(null)
   const i = sel == null || sel >= rounds.length ? lastPlayed : sel
   const round = rounds[i]
-  if (!round) return <Empty>No hay partidos programados todavía.</Empty>
   const comp = state.comps[compId]
+  // ligas de muchos grupos (Tercera Federación: 18 grupos, 162 partidos por jornada): un grupo cada vez, como en la
+  // clasificación, empezando por el del usuario
+  const stg = round ? comp.stages[round.fs[0].stage] : null
+  const nG = stg?.groups?.length || 0
+  const many = nG > 4
+  const myG = many ? stg.groups.findIndex((g) => g.teams.includes(state.clubId)) : -1
+  const [gSel, setGSel] = useState(myG >= 0 ? myG : 0)
+  const allG = many && !(gSel >= 0 && gSel < nG)
+  const gDraw = useGradual(allG ? nG : 0, `${compId}:${i}:${gSel}`, 3, 3)
+  if (!round) return <Empty>No hay partidos programados todavía.</Empty>
   const label = (r) => {
     const f = r.fs[0]
     if (f.round != null) return roundLabel(state, f)
@@ -462,9 +474,24 @@ function Results({ compId }) {
     if (comp.kind === 'league') return `${ph}${st.type === 'split' ? 'Segunda fase · ' : ''}Jornada ${f.md}`
     return `${st.name} · Jornada ${f.md}`
   }
-  const fs = round.fs.slice().sort((a, b) => (a.group ?? 0) - (b.group ?? 0) || a.id - b.id)
+  const g1 = many && gSel >= 0 && gSel < nG ? gSel : -1
+  const fs = round.fs.filter((f) => (g1 < 0 || (f.group ?? 0) === g1) && (!allG || (f.group ?? 0) < gDraw)).sort((a, b) => (a.group ?? 0) - (b.group ?? 0) || a.id - b.id)
   return (
     <div>
+      {many && (
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <Picker value={g1} onChange={(v) => setGSel(Number(v))} label="Elegir grupo" title="Grupo"
+            options={[...stg.groups.map((g, gi) => ({ value: gi, label: g.name, sub: gi === myG ? 'Tu grupo' : null })), { value: -1, label: `Todos los grupos (${nG})` }]}
+            prefix={<span className="text-[11px] font-semibold text-text-muted mr-0.5">Grupo</span>}
+            className="rounded-full border border-border-strong bg-surface-800 pl-3 pr-3 h-10 max-w-full" valueClassName="text-sm font-semibold text-text-primary max-w-[56vw] sm:max-w-xs" />
+          {g1 >= 0 && (
+            <div className="inline-flex items-center gap-1">
+              <button type="button" aria-label="Grupo anterior" onClick={() => setGSel((g1 - 1 + nG) % nG)} className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-border-strong bg-surface-800 text-text-secondary hover:text-text-primary"><ChevronLeft className="w-4 h-4" /></button>
+              <button type="button" aria-label="Grupo siguiente" onClick={() => setGSel((g1 + 1) % nG)} className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-border-strong bg-surface-800 text-text-secondary hover:text-text-primary"><ChevronRight className="w-4 h-4" /></button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3 mb-3">
         <button type="button" disabled={i <= 0} onClick={() => setSel(i - 1)} className="w-9 h-9 rounded-lg border border-border-strong flex items-center justify-center text-text-secondary hover:bg-surface-700 disabled:opacity-30" aria-label="Anterior"><ChevronLeft className="w-4 h-4" /></button>
         <div className="text-center min-w-0">

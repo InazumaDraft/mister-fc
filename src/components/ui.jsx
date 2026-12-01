@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backstack'
 import { POS_GROUP, GROUP_BY_ID } from '../game/constants'
 import { ratingClass, barColor, injuryLine, injuryLeft, injuryReturn, injuryProgress } from '../game/utils'
 import { CRESTS, FLAGS } from '../data/assets'
@@ -295,8 +297,14 @@ export function Modal({ open = true, onClose, children, maxWidth = 'max-w-2xl', 
     document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = '' }
   }, [onClose])
+  // botón «atrás» del móvil: cierra esta ventana
+  useBackLayer(open && !!onClose, onClose)
   if (!open) return null
-  return (
+  // Se dibuja en una capa aparte (#mfc-layer, junto a la página): así ningún elemento de la página que la contiene
+  // (una etiqueta <label>, un botón…) recibe sus toques. Dentro de una <label>, cada toque en la ventana «pulsaba»
+  // también el botón que la abre y no había forma de cerrarla.
+  const layer = typeof document !== 'undefined' ? document.getElementById('mfc-layer') : null
+  const node = (
     <div className={cx('fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4', !initialScroll && 'animate-fade-in')}>
       <div className="absolute inset-0 bg-overlay backdrop-blur-[2px]" onClick={onClose} />
       <div ref={(el) => { box.current = el; if (bodyRef) bodyRef.current = el }} role="dialog" aria-modal="true" className={cx('relative w-full bg-surface-800 border border-border-strong rounded-t-3xl sm:rounded-3xl shadow-2xl sheet-max overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:pb-0', !initialScroll && 'animate-slide-up', maxWidth, className)}>
@@ -304,6 +312,7 @@ export function Modal({ open = true, onClose, children, maxWidth = 'max-w-2xl', 
       </div>
     </div>
   )
+  return layer ? createPortal(node, layer) : node
 }
 export function ModalHeader({ children, onClose, sub }) {
   return (
@@ -443,11 +452,25 @@ export function Picker({ value, onChange, options, label, title, placeholder = '
   )
 }
 
+// Carga por partes: al abrir solo se dibujan las primeras opciones (y hasta el elegido); el resto, al ir bajando por la
+// lista. En el selector de competición son 340 opciones con 400 escudos: dibujarlas todas de golpe tardaba casi 2 s en un
+// móvil modesto. El buscador busca siempre en todas.
+const PICK_STEP = 60
 function PickerSheet({ title, options, value, search, onClose, onPick }) {
   const [q, setQ] = useState('')
   const listRef = useRef(null)
   const nq = normTxt(q.trim())
   const shown = nq ? options.filter((o) => normTxt(o.label).includes(nq) || normTxt(o.group).includes(nq) || normTxt(o.sub).includes(nq)) : options
+  const [lim, setLim] = useState(() => ({ q: '', n: Math.max(PICK_STEP, options.findIndex((o) => String(o.value) === String(value)) + 1 + PICK_STEP / 2) }))
+  const limit = lim.q === nq ? lim.n : PICK_STEP
+  const visible = limit < shown.length ? shown.slice(0, limit) : shown
+  const loadMore = () => {
+    const el = listRef.current
+    if (!el || visible.length >= shown.length) return
+    if (el.scrollTop + el.clientHeight > el.scrollHeight - 700) setLim({ q: nq, n: limit + PICK_STEP })
+  }
+  // si lo dibujado no llena la lista (o se ha bajado muy rápido), se dibuja otra parte
+  useEffect(loadMore)
   // el elegido, centrado en la lista al abrir (sin mover la página de detrás)
   useLayoutEffect(() => {
     const list = listRef.current
@@ -461,7 +484,7 @@ function PickerSheet({ title, options, value, search, onClose, onPick }) {
   }, [])
   // cada grupo en su propio bloque: su cabecera se queda arriba mientras se ven sus opciones y se va con ellas
   const blocks = []
-  shown.forEach((o, i) => {
+  visible.forEach((o, i) => {
     const sel = String(o.value) === String(value)
     const btn = (
       <button key={'o' + i} type="button" role="option" aria-selected={sel} disabled={o.disabled} onClick={() => onPick(o.value)}
@@ -499,7 +522,7 @@ function PickerSheet({ title, options, value, search, onClose, onPick }) {
           </div>
         </div>
       )}
-      <div ref={listRef} role="listbox" aria-label={title} className="relative overflow-y-auto overscroll-contain min-h-0 flex-1 pb-2.5">
+      <div ref={listRef} role="listbox" aria-label={title} onScroll={loadMore} className="relative overflow-y-auto overscroll-contain min-h-0 flex-1 pb-2.5">
         {rows.length ? rows : <div className="px-4 py-8 text-center text-sm text-text-muted">Sin resultados</div>}
       </div>
     </Modal>

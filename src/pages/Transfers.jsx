@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { scrollToEl } from '../lib/scroll'
 import { useGame } from '../store'
 import { PageTitle, Tabs, Card, Crest, RatingBadge, PosBadge, Flag, cx, Button, StarIcon, Empty, Chip, SearchIcon, SummaryCard, Segmented, Picker, FreeAgentCrest, FREE_AGENTS } from '../components/ui'
 import { transferWindowOpen, answerOffer, counterAsk, searchPlayers, userPrice, COUNTRIES, LEAGUES_BY_COUNTRY, LEAGUE_BY_ID } from '../game/career'
@@ -15,17 +16,6 @@ function WindowBanner() {
   ) : (
     <div className="rounded-3xl border border-border-default bg-surface-800 px-5 py-3 text-sm text-text-body flex items-center gap-3"><span className="w-2.5 h-2.5 rounded-full bg-text-faint shrink-0" /><span><b className="text-text-primary">Mercado cerrado.</b> {nw ? `Abre el ${fmtDateLong(nw.from)}.` : ''} Puedes negociar: los acuerdos se ejecutarán al abrir la ventana.</span></div>
   )
-}
-
-// Lleva un elemento justo debajo de la cabecera fija (en el móvil se desplaza la página; en pantallas anchas, la columna)
-function scrollToEl(el) {
-  if (!el) return
-  const head = document.querySelector('header')?.getBoundingClientRect().height || 64
-  const sc = document.getElementById('app-scroll')
-  const inner = sc && sc.scrollHeight > sc.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY)
-  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (inner) sc.scrollTo({ top: Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - head - 8), behavior: smooth ? 'smooth' : 'auto' })
-  else window.scrollTo({ top: Math.max(0, window.scrollY + el.getBoundingClientRect().top - head - 8), behavior: smooth ? 'smooth' : 'auto' })
 }
 
 function Market() {

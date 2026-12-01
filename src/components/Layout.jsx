@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useBackLayer } from '../lib/backstack'
 import { useGame } from '../store'
 import { LEAGUES } from '../game/world/data'
 import { Crest, Wordmark, BrandMark, cx, CalIcon, ChevronRight, ChevronDown, SunIcon, MoonIcon, BellIcon, MenuIcon, FastIcon, HomeIcon, UsersIcon, PitchIcon, TrophyIcon, XIcon, SwapIcon, ShieldIcon, ChartIcon, CoinIcon, SearchIcon, InboxIcon, BallIcon } from './ui'
@@ -218,6 +219,7 @@ export function BottomNav() {
 
 export function MoreSheet({ onClose }) {
   const { navigate, setModal, state } = useGame()
+  useBackLayer(true, onClose) // botón «atrás» del móvil: cierra el menú
   const go = (p) => { onClose(); navigate(p) }
   const links = [
     ['resultados', 'Resultados', BallIcon], ['instalaciones', 'Instalaciones', ShieldIcon], ['calendario', 'Calendario', CalIcon],

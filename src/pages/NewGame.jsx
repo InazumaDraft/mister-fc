@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { scrollToEl, afterPaint } from '../lib/scroll'
 import { useGame } from '../store'
 import { OBJECTIVES } from '../game/constants'
 import { money, fmtInt } from '../game/utils'
@@ -6,8 +7,8 @@ import { COUNTRIES, LEAGUES, LEAGUES_BY_COUNTRY, CLUB_BASE, CONFEDERATIONS, base
 import { Crest, RatingBadge, PosBadge, Flag, cx, StarIcon, KitShirt, Segmented, ChevronRight, Picker } from '../components/ui'
 import { SaveFilePicker } from '../modals/BackupModal'
 
-const Step = ({ n, children, right }) => (
-  <div className="mt-10 mb-4 flex flex-wrap items-center justify-between gap-3">
+const Step = ({ n, children, right, elRef }) => (
+  <div ref={elRef} className="mt-10 mb-4 flex flex-wrap items-center justify-between gap-3">
     <div className="flex items-center gap-3">
       <span className="w-8 h-8 rounded-full bg-accent text-on-accent font-heading font-bold text-sm flex items-center justify-center">{n}</span>
       <h2 className="font-heading text-xl md:text-2xl font-bold tracking-tight text-text-primary">{children}</h2>
@@ -30,6 +31,8 @@ export default function NewGame() {
   const [name, setName] = useState('')
   const [sort, setSort] = useState('az')
   const [group, setGroup] = useState('')
+  const clubsRef = useRef(null)
+  const asideRef = useRef(null)
 
   const countries = useMemo(() => PLAYABLE.filter(([, c]) => c.conf === conf).sort((a, b) => a[1].name.localeCompare(b[1].name, 'es')), [conf])
   const leagues = LEAGUES_BY_COUNTRY[country] || []
@@ -77,7 +80,7 @@ export default function NewGame() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 lg:px-8 pb-12">
+    <div className="max-w-7xl mx-auto px-4 lg:px-8 pb-32 lg:pb-12">
       <section className="relative mt-2 rounded-[28px] overflow-hidden border border-border-default bg-surface-800 px-6 py-9 md:px-10 md:py-12">
         <svg className="absolute -right-24 -top-24 w-[520px] h-[520px] text-text-primary opacity-[0.05] pointer-events-none" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
           <circle cx="100" cy="100" r="40" /><circle cx="100" cy="100" r="2.5" fill="currentColor" /><path d="M0 100h200M30 0v200M170 0v200" /><rect x="60" y="0" width="80" height="34" /><rect x="60" y="166" width="80" height="34" />
@@ -124,7 +127,7 @@ export default function NewGame() {
             const n = CLUB_LIST.filter((c) => c.league === lg.id).length
             const on = league === lg.id
             return (
-              <button key={lg.id} type="button" onClick={() => pickLeague(lg.id)} aria-pressed={on}
+              <button key={lg.id} type="button" onClick={() => { pickLeague(lg.id); afterPaint(() => scrollToEl(clubsRef.current)) }} aria-pressed={on}
                 className={cx('rounded-2xl border p-4 text-left transition-all', on ? 'border-accent bg-accent/[0.07] shadow-[0_0_0_1px_var(--accent)]' : 'border-border-default bg-surface-800 hover:border-border-strong')}>
                 <div className="flex items-center gap-2"><Flag code={COUNTRIES[lg.country].flag} className="w-5 h-3.5" /><span className="text-[11px] font-semibold text-text-muted">{tierLabel(lg.tier)}</span></div>
                 <div className="font-heading font-bold text-[16px] text-text-primary mt-1.5 leading-tight">{lg.name}</div>
@@ -135,21 +138,22 @@ export default function NewGame() {
         </div>
       </div>
 
-      <Step n={2} right={
+      <Step n={2} elRef={clubsRef} right={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {groupNames && groupNames.length > 2 && (
-            <label className="inline-flex items-center gap-2 rounded-full border border-border-strong bg-surface-800 pl-3 pr-2 h-9 max-w-full">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border-strong bg-surface-800 pl-3 pr-2 h-9 max-w-full">
               <span className="text-[11px] font-semibold text-text-muted">Grupo</span>
+              {/* un grupo cada vez: con «todos» eran cientos de clubes en una página (en Tercera Federación, 324) */}
               <Picker value={group} onChange={pickGroup} label="Elegir grupo" title="Grupo"
-                options={[...groupNames.map((g) => ({ value: g, label: g })), { value: '', label: 'Todos los grupos' }]}
+                options={groupNames.map((g) => ({ value: g, label: g }))}
                 valueClassName="text-[13px] font-semibold text-text-primary max-w-[46vw] sm:max-w-[220px]" />
-            </label>
+            </div>
           )}
           <Segmented size="sm" value={sort} onChange={setSort} options={[{ id: 'az', label: 'A-Z' }, { id: 'ovr', label: 'Por media' }]} />
         </div>
       }>Elige tu club</Step>
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start" data-testid="lista-clubes">
           {clubs.map((c) => {
             const sel = c.id === club.id
             return (
@@ -165,7 +169,7 @@ export default function NewGame() {
           })}
         </div>
 
-        <aside className="rounded-3xl border border-border-default bg-surface-800 overflow-hidden self-start lg:sticky lg:top-4">
+        <aside ref={asideRef} className="rounded-3xl border border-border-default bg-surface-800 overflow-hidden self-start lg:sticky lg:top-4 scroll-mt-4">
           <div className="relative px-5 pt-5 pb-5" style={{ background: `linear-gradient(135deg, ${club.kit.primary}55, ${club.kit.secondary}22 70%, transparent)` }}>
             <div className="flex items-center gap-4">
               <Crest id={club.id} className="w-[72px] h-[72px] drop-shadow-[0_8px_16px_rgba(0,0,0,0.35)]" />
@@ -217,6 +221,21 @@ export default function NewGame() {
             <p className="text-[11px] text-text-faint text-center">Crear el mundo tarda un par de segundos.</p>
           </div>
         </aside>
+      </div>
+
+      {/* móvil: el club elegido y «Iniciar partida» siempre a la vista (la ficha completa queda debajo de la lista) */}
+      <div className="lg:hidden fixed z-40 inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+12px)] rounded-[22px] border border-border-strong bg-surface-800/95 glass shadow-[0_12px_40px_-12px_rgba(0,0,0,0.7)] p-2 pl-3 flex items-center gap-3" data-testid="barra-club">
+        <button type="button" onClick={() => scrollToEl(asideRef.current)} className="flex items-center gap-2.5 min-w-0 flex-1 text-left" aria-label={`Ver la ficha de ${club.name}`}>
+          <Crest id={club.id} className="w-9 h-9" />
+          <span className="min-w-0">
+            <span className="block text-[14px] font-bold text-text-primary truncate leading-tight">{club.name}</span>
+            <span className="block text-[11px] text-text-muted truncate">Media {Math.round(club.strength)} · {OBJECTIVES[club.objective]?.short || L?.short || ''} · <span className="text-accent">Ver ficha</span></span>
+          </span>
+        </button>
+        <button type="button" onClick={submit} disabled={!!busy} className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-accent text-on-accent font-bold text-[14px] h-11 px-4 disabled:opacity-60" data-testid="barra-iniciar">
+          {busy && <span className="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin" />}
+          Iniciar <ChevronRight className="w-4 h-4" />
+        </button>
       </div>
     </div>
   )
