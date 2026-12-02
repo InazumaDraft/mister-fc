@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useGame } from '../store'
 import Pitch from '../components/Pitch'
 import { PageTitle, Card, Button, Crest, RatingBadge, PosBadge, FitnessBar, cx, Flag, Chip, InfoIcon, SwapIcon, AbsenceNote } from '../components/ui'
@@ -36,8 +36,23 @@ function TacticRow({ label, options, value, onChange, summary }) {
   )
 }
 
+// móviles estrechos (menos de 360 px): camisetas algo más pequeñas, para que los nombres y las barras de forma no tapen
+// a los compañeros de la línea de abajo
+function useNarrow(px = 360) {
+  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(`(max-width: ${px - 1}px)`) : null
+  const [narrow, setNarrow] = useState(() => !!q?.matches)
+  useEffect(() => {
+    if (!q) return
+    const on = () => setNarrow(q.matches)
+    q.addEventListener ? q.addEventListener('change', on) : q.addListener(on)
+    return () => { q.removeEventListener ? q.removeEventListener('change', on) : q.removeListener(on) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return narrow
+}
+
 export default function Lineup() {
   const { state, act, openPlayer, toast } = useGame()
+  const narrow = useNarrow()
   const club = state.clubs[state.clubId]
   const lu = club.lineup
   const [sel, setSel] = useState(null)
@@ -123,13 +138,20 @@ export default function Lineup() {
             <div className="flex items-center gap-1.5 text-xs text-text-muted">Media <RatingBadge value={avgXI} size="xs" /></div>
           </div>
           <div className="max-w-[460px] mx-auto lg:max-w-none">
-            <Pitch formation={lu.formation} slots={lu.slots} players={state.players} kit={club.kit} selected={sel} onSlotClick={onSlotClick} onDropOnSlot={onDropOnSlot} />
+            <Pitch formation={lu.formation} slots={lu.slots} players={state.players} kit={club.kit} selected={sel} onSlotClick={onSlotClick} onDropOnSlot={onDropOnSlot} showFitness size={narrow ? 'sm' : 'md'} />
           </div>
-          <div className="mt-2 flex items-center gap-2 text-[11px] text-text-muted"><SwapIcon className="w-4 h-4" />Toca dos jugadores para intercambiarlos o arrastra desde la lista.</div>
+          <div className="mt-2 flex items-center gap-2 text-[11px] text-text-muted"><SwapIcon className="w-4 h-4 shrink-0" />Toca dos jugadores para intercambiarlos o arrastra desde la lista.</div>
+          <div data-testid="leyenda-forma" className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-muted">
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-7 h-[5px] rounded-full bg-[#2fcf74]" />Fresco</span>
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-5 h-[5px] rounded-full bg-[#f5b83d]" />Cansado</span>
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-3 h-[5px] rounded-full bg-[#f2554a]" />Agotado</span>
+            <span>· la barra bajo cada nombre es su forma física</span>
+          </div>
           {selPlayer && (
             <div className="mt-3 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 flex items-center gap-2 animate-fade-in">
               <PosBadge pos={selPlayer.pos} size="sm" />
               <span className="text-sm font-semibold text-text-primary flex-1 truncate">{selPlayer.name}</span>
+              <FitnessBar value={selPlayer.fitness} className="shrink-0" barClassName="w-10" />
               {selRole && <span className={cx('text-[11px] font-semibold', compatLevel(compatOf(selPlayer, selRole)).cls)}>{selRole}: {compatLevel(compatOf(selPlayer, selRole)).label}</span>}
               <Button variant="ghost" size="sm" onClick={() => openPlayer(selPlayer.id)}>Ficha</Button>
               <Button variant="ghost" size="sm" onClick={() => setSel(null)}>✕</Button>
@@ -164,7 +186,8 @@ export default function Lineup() {
                       {unavailable && <AbsenceNote p={p} className="!text-[10px]" />}
                     </span>
                     {lvl && <span className={cx('w-2 h-2 rounded-full', lvl.dot)} title={lvl.label} />}
-                    <FitnessBar value={p.fitness} className="hidden sm:flex" />
+                    {/* forma física siempre a la vista (antes solo en pantallas anchas); en las más estrechas, sin el número */}
+                    <FitnessBar value={p.fitness} className="shrink-0 max-[339px]:[&>[data-fit-num]]:hidden" barClassName="w-10 max-[339px]:w-8" />
                     <RatingBadge value={c != null ? Math.round(slotPenalty(p.ovr, c)) : p.ovr} size="xs" />
                   </div>
                 )

@@ -1,7 +1,7 @@
 // Partido en directo al estilo de OSM (Online Soccer Manager): estadio de fondo, marcador con cronómetro, línea de
 // tiempo vertical con los eventos a cada lado (local a la izquierda, visitante a la derecha), el balón volando hacia la
 // red en las ocasiones claras (sin jugadores), «¡GOL!» y «¡NOOO!» flotando por la pantalla, VAR y comentarios.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Crest, cx, isLightColor } from './ui'
 import { spanText } from '../game/utils'
 
@@ -178,24 +178,30 @@ function EventPill({ e, m, kit, side }) {
     </div>
   )
 }
+// cada fila solo se vuelve a dibujar si cambia su evento (antes, cada segundo de partido redibujaba todas las píldoras)
+const TimelineRow = memo(function TimelineRow({ r, m, kits }) {
+  return r.kind === 'label' ? (
+    <li className="osm-row flex justify-center">
+      <span className="osm-panel rounded-full px-3.5 py-1 font-osm text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.08em] text-text-secondary">{LABELS[r.ev.type](r.ev)}</span>
+    </li>
+  ) : (
+    <li className="osm-row grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-3">
+      <div className="flex justify-end min-w-0">{r.ev.side === 'home' && <EventPill e={r.ev} m={m} kit={kits.home} side="home" />}</div>
+      <span className="osm-node w-[34px] h-[34px] sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-osm font-bold text-[12px] sm:text-[14px] tabular-nums text-text-primary">{minuteOf(r.ev)}</span>
+      <div className="flex justify-start min-w-0">{r.ev.side === 'away' && <EventPill e={r.ev} m={m} kit={kits.away} side="away" />}</div>
+    </li>
+  )
+}, (a, b) => a.r.id === b.r.id && a.r.ev === b.r.ev && a.annulled === b.annulled && a.kits === b.kits && a.m === b.m)
+
 export function EventTimeline({ rows, m, kits }) {
   return (
     <div className="relative h-full">
       <div className="osm-line absolute top-0 bottom-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full" aria-hidden="true" />
       {/* hueco final: lo que ocupa el bocadillo de comentarios o, al terminar, el panel del resultado (Datos/Continuar), para
           que la última píldora se pueda ver entera por encima */}
-      <ol className={cx('relative h-full overflow-y-auto scrollbar-hide px-2 sm:px-4 pt-3 space-y-2.5 sm:space-y-3', m.finished ? 'pb-[calc(260px+env(safe-area-inset-bottom))]' : 'pb-44')} aria-label="Eventos del partido">
-        {rows.map((r) => r.kind === 'label' ? (
-          <li key={r.id} className="osm-row flex justify-center">
-            <span className="osm-panel rounded-full px-3.5 py-1 font-osm text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.08em] text-text-secondary">{LABELS[r.ev.type](r.ev)}</span>
-          </li>
-        ) : (
-          <li key={r.id} className="osm-row grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-3">
-            <div className="flex justify-end min-w-0">{r.ev.side === 'home' && <EventPill e={r.ev} m={m} kit={kits.home} side="home" />}</div>
-            <span className="osm-node w-[34px] h-[34px] sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-osm font-bold text-[12px] sm:text-[14px] tabular-nums text-text-primary">{minuteOf(r.ev)}</span>
-            <div className="flex justify-start min-w-0">{r.ev.side === 'away' && <EventPill e={r.ev} m={m} kit={kits.away} side="away" />}</div>
-          </li>
-        ))}
+      {/* contain: lo que cambia dentro de la lista no obliga a recolocar el resto de la pantalla */}
+      <ol className={cx('relative h-full overflow-y-auto scrollbar-hide px-2 sm:px-4 pt-3 space-y-2.5 sm:space-y-3', m.finished ? 'pb-[calc(260px+env(safe-area-inset-bottom))]' : 'pb-44')} style={{ contain: 'strict' }} aria-label="Eventos del partido">
+        {rows.map((r) => <TimelineRow key={r.id} r={r} annulled={!!r.ev?.annulled} m={m} kits={kits} />)}
       </ol>
     </div>
   )
@@ -273,7 +279,7 @@ function ballPos(p, t) {
   const fade = p.outcome === 'goal' ? 1 : 1 - clamp01((t - p.tHit - 0.18) / 0.14)
   return { x: lerp(p.T.x, p.after.x, w), y: lerp(p.T.y, p.after.y, w) - (p.outcome === 'save' || p.outcome === 'post' ? Math.sin(w * Math.PI) * 30 : 0), s: lerp(p.T.s, p.after.s, w), o: fade }
 }
-function GoalNet({ tint, hit, outcome, uid }) {
+const GoalNet = memo(function GoalNet({ tint, hit, outcome, uid }) {
   const mesh = tint || 'color-mix(in oklab, var(--text-primary) 82%, transparent)'
   return (
     <svg viewBox={`0 0 ${GW} ${GH}`} className={cx('w-full h-full overflow-visible', hit && outcome === 'goal' && 'osm-bulge', hit && outcome === 'post' && 'osm-shake')} aria-hidden="true">
@@ -296,7 +302,9 @@ function GoalNet({ tint, hit, outcome, uid }) {
       <ellipse cx={GW / 2} cy={GROUND + 3} rx={GW * 0.55} ry="5" fill="#000" opacity="0.25" />
     </svg>
   )
-}
+})
+// balón (la sombra va aparte, sin girar; nada de filtros: en el móvil, un filtro en algo que se mueve se redibuja en cada
+// fotograma y la jugada iba a tirones)
 function Ball({ size }) {
   return (
     <svg viewBox="-10 -10 20 20" width={size} height={size} className="block" aria-hidden="true">
@@ -309,91 +317,114 @@ function Ball({ size }) {
   )
 }
 const MISS_LABEL = { save: '¡PARADA!', post: '¡AL PALO!', wide: '¡FUERA!', over: '¡POR ENCIMA!' }
+const TRAIL = 10
+// La jugada, fluida en cualquier móvil: el balón, su estela y el fundido final se mueven con transform y opacity en
+// cada fotograma (requestAnimationFrame, por tiempo: si el móvil se salta un fotograma, la jugada no se retrasa), fuera
+// de React. React solo se entera de 3 momentos (el impacto y los dos rótulos), así que no se redibuja nada en cada
+// fotograma. La estela son círculos con degradado (antes, un SVG con desenfoque que se redibujaba entero cada vez).
 export function ShotCast({ ev, m, kit, speed = 1, onOutcome, onNet, onDone }) {
   const box = useRef(null)
+  const wrap = useRef(null)
+  const ballEl = useRef(null)
+  const spinEl = useRef(null)
+  const trailEls = useRef([])
   const [size, setSize] = useState(null)
   useLayoutEffect(() => {
     const r = box.current?.getBoundingClientRect()
     setSize({ w: r?.width || 800, h: r?.height || 520 })
   }, [])
   const plan = useMemo(() => (size ? makeShot(ev, size.w, size.h) : null), [ev, size])
-  const [t, setT] = useState(0)
+  // 0 vuelo · 1 impacto · 2 primer rótulo (¡GOL! o la cruz) · 3 segundo rótulo (¡PARADA!, ¡FUERA!…)
+  const [phase, setPhase] = useState(0)
   const cb = useRef({ onOutcome, onNet, onDone })
   cb.current = { onOutcome, onNet, onDone }
   // la duración se fija al empezar (cambiar la velocidad no reinicia la jugada) y cada aviso se da una sola vez
-  const run = useRef({ dur: (ev.type === 'goal' ? 3100 : 2500) / Math.sqrt(Math.max(1, speed)), t0: null, out: false, net: false, done: false })
+  const run = useRef({ dur: (ev.type === 'goal' ? 3100 : 2500) / Math.sqrt(Math.max(1, speed)), t0: null, out: false, net: false, done: false, phase: 0 })
+  const ballSize = plan ? Math.max(30, Math.min(52, plan.L.nw * 0.15)) : 40
   useEffect(() => {
     if (!plan) return
     const R = run.current
     let raf
+    const put = (el, x, y, sc, o) => {
+      if (!el) return
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`
+      el.style.opacity = o.toFixed(3)
+    }
     const step = (now) => {
       if (R.t0 == null) R.t0 = now
-      const x = clamp01((now - R.t0) / R.dur)
-      setT(x)
-      if (!R.out && x >= plan.tHit) { R.out = true; cb.current.onOutcome?.() }
-      if (!R.net && x >= plan.tHit && plan.outcome === 'goal') { R.net = true; cb.current.onNet?.() }
-      if (x < 1) raf = requestAnimationFrame(step)
+      const t = clamp01((now - R.t0) / R.dur)
+      const b = ballPos(plan, t)
+      put(ballEl.current, b.x, b.y, b.s, b.o)
+      if (spinEl.current) spinEl.current.style.transform = `rotate(${(t * 1500) % 360}deg)`
+      for (let k = 0; k < TRAIL; k++) {
+        const el = trailEls.current[k]
+        if (!el) continue
+        const tk = t - (k + 1) * 0.012
+        if (tk <= plan.tStart) { el.style.opacity = '0'; continue }
+        const q = ballPos(plan, tk)
+        put(el, q.x, q.y, Math.max(0.2, q.s * (1 - (k + 1) * 0.07)), 0.55 * (1 - (k + 1) / (TRAIL + 1)) * b.o)
+      }
+      if (wrap.current) wrap.current.style.opacity = (1 - clamp01((t - 0.9) / 0.1)).toFixed(3)
+      const ph = t >= plan.tHit + 0.1 ? 3 : t >= plan.tHit + 0.05 ? 2 : t >= plan.tHit ? 1 : 0
+      if (ph !== R.phase) { R.phase = ph; setPhase(ph) }
+      if (!R.out && t >= plan.tHit) { R.out = true; cb.current.onOutcome?.() }
+      if (!R.net && t >= plan.tHit && plan.outcome === 'goal') { R.net = true; cb.current.onNet?.() }
+      if (t < 1) raf = requestAnimationFrame(step)
       else if (!R.done) { R.done = true; cb.current.onDone?.() }
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
   }, [plan])
   const color = trailColor(kit)
-  const hit = plan && t >= plan.tHit
-  const fadeOut = 1 - clamp01((t - 0.9) / 0.1)
+  const [cr, cg, cbl] = hexToRgb(color)
+  const trailBg = `radial-gradient(circle, rgba(${cr},${cg},${cbl},1) 0%, rgba(${cr},${cg},${cbl},0.7) 32%, rgba(${cr},${cg},${cbl},0) 70%)`
+  const hit = phase >= 1
   const shooter = m.players[ev.pid]
+  const nb = plan?.L.box
   return (
-    <div ref={box} data-cast="shot" data-outcome={plan?.outcome} className="absolute inset-0 overflow-hidden" style={{ opacity: fadeOut }}>
-      <div className="fixed inset-0 bg-surface-900/60 backdrop-blur-[3px] animate-fade-in" />
-      {plan && (() => {
-        const b = ballPos(plan, t)
-        const ballSize = Math.max(30, Math.min(52, plan.L.nw * 0.15))
-        const { box: nb } = plan.L
-        const trail = []
-        if (t > plan.tStart) {
-          for (let k = 1; k <= 12; k++) {
-            const tk = t - k * 0.011
-            if (tk <= plan.tStart) break
-            const q = ballPos(plan, tk)
-            trail.push(<circle key={k} cx={q.x} cy={q.y} r={(ballSize / 2) * q.s * (1 - k * 0.065)} fill={color} opacity={0.5 * (1 - k / 13) * b.o} />)
-          }
-        }
-        return (
-          <>
-            {/* la red */}
-            <div className={cx('absolute', plan.dir > 0 ? 'osm-net-r' : 'osm-net-l')} style={{ left: nb.left, top: nb.top, width: nb.w, height: nb.h, transformOrigin: plan.dir > 0 ? '100% 50%' : '0% 50%', transform: `perspective(${PERSP}px) rotateY(${plan.dir > 0 ? 40 : -40}deg)` }}>
-              <GoalNet uid={ev.id} hit={hit} outcome={plan.outcome} tint={hit && plan.outcome === 'goal' ? color : null} />
+    <div ref={(el) => { box.current = el; wrap.current = el }} data-cast="shot" data-outcome={plan?.outcome} className="absolute inset-0 overflow-hidden" style={{ contain: 'strict' }}>
+      <div className="fixed inset-0 bg-surface-900/60 animate-fade-in" />
+      {plan && (
+        <>
+          {/* la red */}
+          <div className={cx('absolute', plan.dir > 0 ? 'osm-net-r' : 'osm-net-l')} style={{ left: nb.left, top: nb.top, width: nb.w, height: nb.h, transformOrigin: plan.dir > 0 ? '100% 50%' : '0% 50%', transform: `perspective(${PERSP}px) rotateY(${plan.dir > 0 ? 40 : -40}deg)` }}>
+            <GoalNet uid={ev.id} hit={hit} outcome={plan.outcome} tint={hit && plan.outcome === 'goal' ? color : null} />
+          </div>
+          {hit && plan.outcome === 'goal' && <div className="absolute rounded-full pointer-events-none animate-fade-in" style={{ left: plan.T.x - 90, top: plan.T.y - 90, width: 180, height: 180, background: `radial-gradient(circle, ${color}88 0%, ${color}22 45%, transparent 70%)` }} />}
+          {/* estela y balón (posición, tamaño y opacidad: en cada fotograma, fuera de React) */}
+          {Array.from({ length: TRAIL }, (_, k) => (
+            <div key={k} ref={(el) => { trailEls.current[k] = el }} className="absolute left-0 top-0 rounded-full pointer-events-none"
+              style={{ width: ballSize, height: ballSize, opacity: 0, willChange: 'transform, opacity', background: trailBg }} />
+          ))}
+          <div ref={ballEl} className="absolute left-0 top-0 pointer-events-none" style={{ width: ballSize, height: ballSize, opacity: 0, willChange: 'transform, opacity' }}>
+            <span className="absolute left-1/2 rounded-full" style={{ width: ballSize * 0.95, height: ballSize * 0.3, top: ballSize * 0.86, transform: 'translateX(-50%)', background: 'radial-gradient(closest-side, rgba(0,0,0,0.42), rgba(0,0,0,0))' }} />
+            <div ref={spinEl} className="relative" style={{ willChange: 'transform' }}><Ball size={ballSize} /></div>
+          </div>
+          {/* desenlace */}
+          {phase >= 2 && plan.outcome !== 'goal' && (
+            <div className="absolute flex flex-col items-center pointer-events-none" style={{ left: plan.center.x, top: plan.center.y, transform: 'translate(-50%, -50%)' }}>
+              <XMark color={missColor(ev, m)} className="osm-stamp drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]" style={{ width: plan.L.nh * 0.78, height: plan.L.nh * 0.78 }} />
             </div>
-            {hit && plan.outcome === 'goal' && <div className="absolute rounded-full pointer-events-none animate-fade-in" style={{ left: plan.T.x - 90, top: plan.T.y - 90, width: 180, height: 180, background: `radial-gradient(circle, ${color}88 0%, ${color}22 45%, transparent 70%)` }} />}
-            {/* estela y balón */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ filter: 'blur(2.5px)' }} aria-hidden="true">{trail}</svg>
-            <div className="absolute pointer-events-none" style={{ left: b.x, top: b.y, opacity: b.o, transform: `translate(-50%, -50%) scale(${b.s}) rotate(${t * 1500}deg)`, filter: 'drop-shadow(0 6px 8px rgba(0,0,0,0.5))' }}><Ball size={ballSize} /></div>
-            {/* desenlace */}
-            {hit && plan.outcome !== 'goal' && t >= plan.tHit + 0.06 && (
-              <div className="absolute flex flex-col items-center pointer-events-none" style={{ left: plan.center.x, top: plan.center.y, transform: 'translate(-50%, -50%)' }}>
-                <XMark color={missColor(ev, m)} className="osm-stamp drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]" style={{ width: plan.L.nh * 0.78, height: plan.L.nh * 0.78 }} />
+          )}
+          {phase >= 3 && plan.outcome !== 'goal' && (
+            <div className="absolute inset-x-0 flex justify-center pointer-events-none" style={{ top: Math.max(8, Math.min(nb.top + nb.h + 22, size.h - 150)) }}>
+              <div className="osm-pop text-center">
+                <div className="font-osm text-[34px] sm:text-[48px] font-extrabold italic leading-none text-text-primary drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)]">{plan.pen ? 'PENALTI FALLADO' : MISS_LABEL[plan.outcome]}</div>
+                <div className="mt-1 px-4 font-osm text-[15px] sm:text-[18px] font-bold uppercase tracking-wide leading-tight text-text-secondary">{plan.outcome === 'save' ? `${m.players[ev.pid2]?.name || 'El portero'} lo evita` : shooter?.name}</div>
               </div>
-            )}
-            {hit && plan.outcome !== 'goal' && t >= plan.tHit + 0.1 && (
-              <div className="absolute inset-x-0 flex justify-center pointer-events-none" style={{ top: Math.max(8, Math.min(nb.top + nb.h + 22, size.h - 150)) }}>
-                <div className="osm-pop text-center">
-                  <div className="font-osm text-[34px] sm:text-[48px] font-extrabold italic leading-none text-text-primary drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)]">{plan.pen ? 'PENALTI FALLADO' : MISS_LABEL[plan.outcome]}</div>
-                  <div className="mt-1 px-4 font-osm text-[15px] sm:text-[18px] font-bold uppercase tracking-wide leading-tight text-text-secondary">{plan.outcome === 'save' ? `${m.players[ev.pid2]?.name || 'El portero'} lo evita` : shooter?.name}</div>
-                </div>
-              </div>
-            )}
-            {hit && plan.outcome === 'goal' && t >= plan.tHit + 0.04 && (
-              <div className="absolute inset-x-0 flex flex-col items-center pointer-events-none" style={{ top: Math.max(6, nb.top - 150) }}>
-                <span className="osm-gol osm-pop text-[86px] sm:text-[150px]">¡GOL!</span>
-                <span className="osm-pop mt-1 mx-3 flex items-center gap-2 rounded-full osm-panel pl-1.5 pr-4 py-1 max-w-[calc(100%-24px)]" style={{ animationDelay: '0.12s' }}>
-                  <Crest id={m.sides[ev.side].clubId} className="w-7 h-7" />
-                  <span className="min-w-0 font-osm text-[18px] sm:text-[22px] font-bold uppercase leading-tight text-text-primary [overflow-wrap:anywhere]">{shooter?.name}</span>
-                </span>
-              </div>
-            )}
-          </>
-        )
-      })()}
+            </div>
+          )}
+          {phase >= 2 && plan.outcome === 'goal' && (
+            <div className="absolute inset-x-0 flex flex-col items-center pointer-events-none" style={{ top: Math.max(6, nb.top - 150) }}>
+              <span className="osm-gol osm-pop text-[86px] sm:text-[150px]">¡GOL!</span>
+              <span className="osm-pop mt-1 mx-3 flex items-center gap-2 rounded-full osm-panel pl-1.5 pr-4 py-1 max-w-[calc(100%-24px)]" style={{ animationDelay: '0.12s' }}>
+                <Crest id={m.sides[ev.side].clubId} className="w-7 h-7" />
+                <span className="min-w-0 font-osm text-[18px] sm:text-[22px] font-bold uppercase leading-tight text-text-primary [overflow-wrap:anywhere]">{shooter?.name}</span>
+              </span>
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }
@@ -402,14 +433,16 @@ export function ShotCast({ ev, m, kit, speed = 1, onOutcome, onNet, onDone }) {
 export function Reactions({ kind, seed }) {
   const items = useMemo(() => {
     const rnd = mulberry32((seed || 1) * 7919)
-    return Array.from({ length: 24 }, (_, i) => ({
+    return Array.from({ length: 18 }, (_, i) => ({
       x: 5 + rnd() * 90, y: 10 + rnd() * 78, s: 15 + Math.pow(rnd(), 1.6) * 34, d: rnd() * 0.75, dur: 1.4 + rnd() * 0.9, r: (rnd() - 0.5) * 16, o: 0.5 + rnd() * 0.5,
       emoji: kind === 'no' && i % 4 === 1 ? ['😫', '😡', '😭'][i % 3] : null,
     }))
   }, [kind, seed])
   const word = kind === 'goal' ? '¡GOL!' : kind === 'yes' ? '¡SÍÍÍ!' : '¡NOOO!'
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none z-30" aria-hidden="true">
+    // contain: strict → los textos que aparecen se colocan sin recolocar el resto de la pantalla (antes, cada «¡GOL!»
+    // obligaba a recalcular toda la página justo en el momento del gol)
+    <div className="absolute inset-0 overflow-hidden pointer-events-none z-30" style={{ contain: 'strict' }} aria-hidden="true">
       {items.map((it, i) => (
         <span key={i} className={cx('osm-float absolute font-osm font-extrabold italic', kind === 'no' ? 'text-accent-red' : 'text-accent')} style={{ left: it.x + '%', top: it.y + '%', fontSize: it.s, animationDelay: it.d + 's', animationDuration: it.dur + 's', '--r': it.r + 'deg', '--o': it.o }}>{it.emoji || word}</span>
       ))}
@@ -435,7 +468,7 @@ export function VarCheck({ check, decision, m, speed = 1, onDecide, onDone }) {
   const stamp = pen ? (ok ? 'PENALTI' : 'NO HAY PENALTI') : ok ? 'GOL VÁLIDO' : 'GOL ANULADO'
   return (
     <div data-cast="var" className="absolute inset-0 flex items-center justify-center px-4">
-      <div className="fixed inset-0 bg-surface-900/60 backdrop-blur-[3px] animate-fade-in" />
+      <div className="fixed inset-0 bg-surface-900/60 animate-fade-in" />
       <div className="relative osm-panel osm-pop w-full max-w-[420px] rounded-[24px] px-5 py-5 text-center overflow-hidden">
         <div className="absolute inset-0 var-scan opacity-30" />
         <div className="relative mx-auto inline-flex items-center gap-2 rounded-xl bg-text-primary px-3.5 py-1.5">
@@ -458,22 +491,23 @@ export function VarCheck({ check, decision, m, speed = 1, onDecide, onDone }) {
 }
 
 // ───────────── comentarios: bocadillo con el texto (sin personaje) ─────────────
-function useTypewriter(text) {
+function useTypewriter(text, instant = false) {
   const [n, setN] = useState(0)
   useEffect(() => {
-    setN(0)
-    if (!text) return
+    setN(instant ? (text || '').length : 0)
+    if (!text || instant) return
     const steps = 28
     const per = Math.max(1, Math.ceil(text.length / steps))
     let i = 0
     const id = setInterval(() => { i += per; setN(Math.min(text.length, i)); if (i >= text.length) clearInterval(id) }, 18)
     return () => clearInterval(id)
-  }, [text])
-  return text ? text.slice(0, n) : ''
+  }, [text, instant])
+  return text ? (instant ? text : text.slice(0, n)) : ''
 }
 const TONE = { goal: 'text-accent-green font-extrabold', bad: 'text-accent-red font-extrabold', chance: 'text-accent-gold font-bold', var: 'text-accent font-bold', normal: 'text-text-primary font-semibold' }
 export function CommentaryBubble({ line, quiet = false }) {
-  const shown = useTypewriter(line?.text || '')
+  // mientras vuela el balón, la frase sale entera de golpe (letra a letra eran 28 redibujados que competían con la jugada)
+  const shown = useTypewriter(line?.text || '', quiet)
   return (
     <div className="flex items-end gap-2.5 min-w-0">
       <span className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full osm-btn ring-2 ring-surface-800 flex items-center justify-center" aria-hidden="true">

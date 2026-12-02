@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useGame } from '../store'
 import { Crest, Button, cx, PauseIcon, PlayIcon, FastIcon, SkipIcon, BallIcon, CardIcon, SubIcon, CrossIcon, XIcon, PosBadge, RatingBadge, FitnessBar, Segmented } from '../components/ui'
 import { tick, startSecondHalf, skipToHalfTime, simulateToEnd, displayMinute, eventMinuteLabel, liveStats, doSub, setTactics, subsInfo, canSub, mvpOf, resolveVarNow, autoInjurySub } from '../game/engine'
@@ -152,11 +152,13 @@ export default function LiveMatch() {
   }, [running, speed, m, m.phase, bump, user, processFresh])
 
   // avisos de la jugada (cada uno una sola vez, también al saltarla)
-  const onShotOutcome = useCallback(() => {
+  const onShotOutcome = useCallback((fromAnim = false) => {
     const it = activeRef.current
     if (!it || it.outcomeDone) return
     it.outcomeDone = true
-    setRevealed(true)
+    // con la animación, la jugada entra en la línea de tiempo al acabar (justo al llegar el balón, recolocar toda la lista
+    // costaba un tirón en el momento del gol); al saltarla, en el acto
+    if (!fromAnim) setRevealed(true)
     if (it.kind === 'chance' && it.ev.type !== 'goal') crowd.miss(it.ev.side === 'home')
     narrate(it.ev, it.ev.text, toneOf(it.ev), true)
   }, [narrate, toneOf])
@@ -170,6 +172,10 @@ export default function LiveMatch() {
     fire(it.ev.side === user ? 'goal' : 'no', it.ev.id)
     bump()
   }, [bump, fire, user])
+  // durante la animación, lo que cambia en la pantalla al llegar el balón (línea de tiempo, marcador, «¡GOL!» flotando)
+  // se dibuja sin interrumpir la animación (transición de React); la grada suena en el acto igualmente
+  const onShotOutcomeAnim = useCallback(() => startTransition(() => onShotOutcome(true)), [onShotOutcome])
+  const onShotNetAnim = useCallback(() => startTransition(() => onShotNet()), [onShotNet])
   const onVarDecide = useCallback(() => {
     const it = activeRef.current
     if (!it || it.decided) return
@@ -225,6 +231,11 @@ export default function LiveMatch() {
 
   // sonido de la afición: ambiente desde que se abre el directo, en pausa con el partido y fuera al salir
   useEffect(() => { crowd.enable(crowdOn); crowd.start(); return () => crowd.stop() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // las letras en cursiva de «¡GOL!», «¡PARADA!»… se cargan al empezar el partido (si no, se cargaban en el momento del
+  // primer gol y la jugada daba un tirón justo ahí)
+  useEffect(() => {
+    try { for (const f of ['italic 900 48px "Barlow Condensed"', 'italic 800 48px "Barlow Condensed"', '800 48px "Barlow Condensed"']) document.fonts?.load(f, '¡GOL! ¡PARADA! ¡NOOO! ¡SÍÍÍ! FUERA PALO') } catch { /* sin API de fuentes */ }
+  }, [])
   useEffect(() => { if (m.sides[user]) m.sides[user].autoSubs = autoSubs }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { crowd.hold(paused) }, [paused])
   useEffect(() => {
@@ -427,7 +438,7 @@ export default function LiveMatch() {
             </div>
           )}
 
-          {active?.kind === 'chance' && <div className="absolute inset-0 z-10"><ShotCast key={active.id} ev={active.ev} m={m} kit={kits[active.ev.side]} speed={speed} onOutcome={onShotOutcome} onNet={onShotNet} onDone={next} /></div>}
+          {active?.kind === 'chance' && <div className="absolute inset-0 z-10"><ShotCast key={active.id} ev={active.ev} m={m} kit={kits[active.ev.side]} speed={speed} onOutcome={onShotOutcomeAnim} onNet={onShotNetAnim} onDone={next} /></div>}
           {active?.kind === 'var' && <div className="absolute inset-0 z-10"><VarCheck key={active.id} check={active.check} decision={varDecision} m={m} speed={speed} onDecide={onVarDecide} onDone={next} /></div>}
           {active && (
             <>

@@ -1,5 +1,5 @@
 import { FORMATIONS, POS_GROUP, compatOf, slotPenalty } from '../game/constants'
-import { KitShirt, cx, ratingColor, matchRatingColor } from './ui'
+import { KitShirt, cx, ratingColor, matchRatingColor, fitnessColor } from './ui'
 
 const GK_KIT = { pattern: 'solid', primary: '#f5b83d', secondary: '#1f2937', number: '#1c1917' }
 // color de la posición en la etiqueta (mismo código que en el resto del juego: portero, defensa, medio, delantero)
@@ -31,7 +31,7 @@ export function PitchLines() {
   )
 }
 
-export default function Pitch({ formation, slots, players, kit, selected, onSlotClick, onDropOnSlot, size = 'md', showRatings = true, className, ratings }) {
+export default function Pitch({ formation, slots, players, kit, selected, onSlotClick, onDropOnSlot, size = 'md', showRatings = true, showFitness = false, className, ratings }) {
   const F = FORMATIONS[formation]
   const dot = size === 'sm' ? 36 : 46
   const drop = (i) => ({
@@ -86,8 +86,10 @@ export default function Pitch({ formation, slots, players, kit, selected, onSlot
           <div key={'r' + i} className="marker-pos" style={at} {...drop(i)} onClick={() => onSlotClick && onSlotClick(i)}>
             <span data-role className={cx('marker-role', ROLE_CLS[POS_GROUP[sl.role] || 'MF'])} title={`Posición: ${sl.role}`}>{sl.role}</span>
           </div>,
-          <div key={'t' + i} className="marker-tag" style={at} {...drop(i)} onClick={() => onSlotClick && onSlotClick(i)}>
+          <div key={'t' + i} className={cx('marker-tag', sl.y >= 85 && 'is-low')} style={at} {...drop(i)} onClick={() => onSlotClick && onSlotClick(i)}>
             <span data-name className={cx('marker-label', isSel && 'is-selected')} title={p.short}>{pitchName(p)}</span>
+            {/* forma física debajo del nombre: cuanto más corta y más roja, más cansado */}
+            {showFitness && <span className="marker-fit" data-fit={Math.round(p.fitness)} title={`Forma física ${Math.round(p.fitness)}%`}><i style={{ width: Math.max(4, Math.min(100, p.fitness)) + '%', background: fitnessColor(p.fitness) }} /></span>}
           </div>,
         ]
       })}

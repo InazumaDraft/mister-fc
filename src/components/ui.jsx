@@ -274,11 +274,13 @@ export function StatBar({ label, value, max = 99, color, right }) {
     </div>
   )
 }
-export function FitnessBar({ value, className }) {
+// color de la forma física (verde: fresco · amarillo · naranja · rojo: muy cansado)
+export const fitnessColor = (v) => (v >= 85 ? '#2fcf74' : v >= 70 ? '#b5e83a' : v >= 55 ? '#f5b83d' : '#f2554a')
+export function FitnessBar({ value, className, barClassName = 'w-12' }) {
   return (
-    <div className={cx('flex items-center gap-1.5', className)}>
-      <div className="bar-track w-12"><div className="bar-fill" style={{ width: value + '%', background: value >= 85 ? '#2fcf74' : value >= 70 ? '#b5e83a' : value >= 55 ? '#f5b83d' : '#f2554a' }} /></div>
-      <span className="text-[11px] tabular-nums text-text-muted w-6">{Math.round(value)}</span>
+    <div className={cx('flex items-center gap-1.5', className)} title={`Forma física ${Math.round(value)}%`}>
+      <div className={cx('bar-track', barClassName)}><div className="bar-fill" style={{ width: Math.max(0, Math.min(100, value)) + '%', background: fitnessColor(value) }} /></div>
+      <span data-fit-num className="text-[11px] tabular-nums text-text-muted w-6">{Math.round(value)}</span>
     </div>
   )
 }

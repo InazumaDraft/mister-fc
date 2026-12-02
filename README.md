@@ -543,6 +543,21 @@ también el grupo.
   resumen de temporada y de los resultados de la jornada. La columna del equipo se queda con el sitio que sobra y los
   nombres largos se acortan con «…», así que ninguna columna se sale de la pantalla (antes, en las tablas de grupos del
   móvil la última columna quedaba cortada).
+- **Forma física en la alineación** (2 dic): debajo del nombre de cada titular, en el campo, una barra con su forma
+  física (verde: fresco · amarillo · naranja · rojo: agotado; `Pitch` con `showFitness`), y en la lista de suplentes la
+  barra con el número (antes estaba con `sm:flex`, que nunca se aplica, y no se veía en ningún móvil). El portero lleva
+  el nombre a la derecha de la camiseta (abajo quedaba cortado por el borde en los móviles estrechos) y por debajo de
+  360 px las camisetas son algo más pequeñas, para que nombres y barras no tapen a la línea de abajo. Las camisetas del
+  campo ya no pasan por encima de la cabecera al hacer scroll (`isolation: isolate`). Prueba t81.
+- **Jugadas del partido más fluidas** (2 dic): el balón, su estela y el fundido se mueven con `transform`/`opacity` en
+  cada fotograma fuera de React (antes la jugada entera se redibujaba en cada fotograma, con una estela en SVG con
+  desenfoque y una sombra con `filter`, que en el móvil se recalculaban en cada fotograma). React solo cambia en 3
+  momentos (impacto y rótulos). Además: filas de la línea de tiempo memorizadas, `contain: strict` en la jugada, la
+  línea de tiempo y los «¡GOL!» flotantes (18 en vez de 24), el halo del cronómetro anima `opacity` (antes
+  `box-shadow`, que obligaba a repintar sin parar), la jugada entra en la línea de tiempo al acabar, la frase del
+  comentarista sale entera mientras vuela el balón y las letras en cursiva se cargan al empezar el partido (si no, en
+  el primer gol). Medido con la CPU 4 veces más lenta (prueba t82): de 45 a 57 fotogramas por segundo y de un 23 % a un
+  3 % de fotogramas lentos.
 - **Filiales nunca en la categoría de su primer equipo** (1 dic, noche; `resolveReserves` en `world/season.js`). Antes
   solo se impedía que un filial subiera a la categoría de su primer equipo, pero si el primer equipo bajaba a la del
   filial coincidían (el Girona bajó a Primera Federación, donde estaba el Girona B, y los dos siguieron ahí). Ahora,
