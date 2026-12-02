@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useGame } from '../store'
 import Pitch from '../components/Pitch'
 import { PageTitle, Card, Button, Crest, RatingBadge, PosBadge, FitnessBar, cx, Flag, Chip, InfoIcon, SwapIcon, AbsenceNote } from '../components/ui'
@@ -36,23 +36,8 @@ function TacticRow({ label, options, value, onChange, summary }) {
   )
 }
 
-// móviles estrechos (menos de 360 px): camisetas algo más pequeñas, para que los nombres y las barras de forma no tapen
-// a los compañeros de la línea de abajo
-function useNarrow(px = 360) {
-  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(`(max-width: ${px - 1}px)`) : null
-  const [narrow, setNarrow] = useState(() => !!q?.matches)
-  useEffect(() => {
-    if (!q) return
-    const on = () => setNarrow(q.matches)
-    q.addEventListener ? q.addEventListener('change', on) : q.addListener(on)
-    return () => { q.removeEventListener ? q.removeEventListener('change', on) : q.removeListener(on) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return narrow
-}
-
 export default function Lineup() {
   const { state, act, openPlayer, toast } = useGame()
-  const narrow = useNarrow()
   const club = state.clubs[state.clubId]
   const lu = club.lineup
   const [sel, setSel] = useState(null)
@@ -138,7 +123,7 @@ export default function Lineup() {
             <div className="flex items-center gap-1.5 text-xs text-text-muted">Media <RatingBadge value={avgXI} size="xs" /></div>
           </div>
           <div className="max-w-[460px] mx-auto lg:max-w-none">
-            <Pitch formation={lu.formation} slots={lu.slots} players={state.players} kit={club.kit} selected={sel} onSlotClick={onSlotClick} onDropOnSlot={onDropOnSlot} showFitness size={narrow ? 'sm' : 'md'} />
+            <Pitch formation={lu.formation} slots={lu.slots} players={state.players} kit={club.kit} selected={sel} onSlotClick={onSlotClick} onDropOnSlot={onDropOnSlot} showFitness size="auto" />
           </div>
           <div className="mt-2 flex items-center gap-2 text-[11px] text-text-muted"><SwapIcon className="w-4 h-4 shrink-0" />Toca dos jugadores para intercambiarlos o arrastra desde la lista.</div>
           <div data-testid="leyenda-forma" className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-muted">

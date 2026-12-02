@@ -546,8 +546,12 @@ también el grupo.
 - **Forma física en la alineación** (2 dic): debajo del nombre de cada titular, en el campo, una barra con su forma
   física (verde: fresco · amarillo · naranja · rojo: agotado; `Pitch` con `showFitness`), y en la lista de suplentes la
   barra con el número (antes estaba con `sm:flex`, que nunca se aplica, y no se veía en ningún móvil). El portero lleva
-  el nombre a la derecha de la camiseta (abajo quedaba cortado por el borde en los móviles estrechos) y por debajo de
-  360 px las camisetas son algo más pequeñas, para que nombres y barras no tapen a la línea de abajo. Las camisetas del
+  el nombre y la barra debajo, como los demás: el campo tiene ahora las proporciones de uno de verdad (68 × 105), el
+  portero sube solo lo justo si no le caben hasta el borde (`--room`, con `min()` en CSS) y el tamaño de las camisetas
+  se ajusta al ancho del campo (`size="auto"`, `autoDot`: 46 px desde unos 385 px de pantalla, 39 en 360, 28 en 320) para
+  que el nombre y la barra de los centrales no toquen al portero. En el Galaxy Fold cerrado (campo de menos de 292 px)
+  nombres, barras y etiquetas son más pequeños (`.is-tight`). Prueba t84: las 10 formaciones en 11 anchos, de 280 a
+  430 px, sin cortes ni solapes con el portero. Las camisetas del
   campo ya no pasan por encima de la cabecera al hacer scroll (`isolation: isolate`). Prueba t81.
 - **Jugadas del partido más fluidas** (2 dic): el balón, su estela y el fundido se mueven con `transform`/`opacity` en
   cada fotograma fuera de React (antes la jugada entera se redibujaba en cada fotograma, con una estela en SVG con

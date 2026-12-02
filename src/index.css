@@ -260,14 +260,20 @@ html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -we
 .marker-label.is-selected { box-shadow: 0 0 0 1.5px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.35); }
 /* forma física bajo el nombre (alineación) */
 .marker-fit {
-  display: block; width: 38px; height: 5px; margin: 3px auto 0; border-radius: 999px; overflow: hidden;
+  display: block; width: 38px; height: 5px; margin: 2px auto 0; border-radius: 999px; overflow: hidden;
   background: rgba(4, 12, 8, 0.82); box-shadow: 0 0 0 1px rgba(4, 12, 8, 0.82), 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 .marker-fit > i { display: block; height: 100%; border-radius: inherit; }
-/* el portero está pegado al borde de abajo del campo: su nombre (y su barra) van a la derecha de la camiseta, así no
-   quedan cortados por el borde en los móviles estrechos */
-.marker-tag.is-low { display: flex; flex-direction: column; align-items: flex-start; transform: translate(calc(var(--dot, 46px) / 2 + 14px), -50%); }
-.marker-tag.is-low .marker-fit { margin: 3px 0 0 4px; }
+/* campo muy estrecho (Galaxy Fold cerrado…): nombres, barras y posiciones más pequeños, para que quepa todo */
+.pitch.is-tight .marker-label { height: 15px; line-height: 15px; font-size: 9.5px; padding: 0 5px; max-width: 74px; }
+.pitch.is-tight .marker-fit { width: 30px; height: 4px; margin-top: 1px; }
+.pitch.is-tight .marker-role { height: 15px; min-width: 21px; padding: 0 3px; font-size: 8.5px; }
+/* el portero, pegado al borde de abajo: nombre y barra debajo, como los demás; si no caben hasta el borde del campo, la
+   camiseta sube lo justo (en navegadores sin min(), en su sitio de siempre) */
+.pitch .is-low { top: var(--y); }
+@supports (top: min(1%, 1px)) {
+  .pitch .is-low { top: min(var(--y), calc(100% - var(--room, 46px))); }
+}
 
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
