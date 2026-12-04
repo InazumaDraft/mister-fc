@@ -2,6 +2,10 @@
 //  · Cada club empieza con las estrellas que le tocan por su categoría y su nivel (y las grandes canteras, alguna más).
 //  · Se mejoran pagando (del presupuesto de fichajes): el usuario cuando quiere y la IA cuando le sobra dinero y no
 //    necesita fichar.
+//  · Precio para el usuario (4 dic, más barato a petición): según el dinero que se mueve en su categoría
+//    (leagueScale, la mediana de presupuestos): de 1 a 10 estrellas, más o menos el presupuesto de una temporada, y
+//    nunca más de un tercio de lo que costaba antes (LaLiga: la 10.ª estrella 4 M; Segunda ≈ 0,8 M). La IA sigue con
+//    los precios de antes (así invierte al mismo ritmo y el mundo no se llena de clubes de 10 estrellas).
 //  · Al descender, cada instalación pierde 3 estrellas (mínimo 1).
 //  · Entrenamiento: más estrellas, los jugadores progresan más rápido (y los veteranos caen algo más despacio).
 //  · Cantera: más estrellas, más canteranos cada temporada y con más calidad y potencial.
@@ -9,12 +13,16 @@ import { LEAGUE_BY_ID } from './world/data'
 import { ratingValue, squadSize } from './world/squads'
 import { rand } from './utils'
 import { ATHLETIC } from './policy'
+import { leagueScale, prizeRound } from './prizes'
 
 export const FAC_MAX = 10
 export const FAC_KEYS = ['train', 'youth']
 export const FAC_LABEL = { train: 'Entrenamiento', youth: 'Cantera' }
-// Coste de subir A n estrellas (desde n − 1)
+// Coste de subir A n estrellas (desde n − 1) para los clubes de la IA (los precios de siempre)
 export const FAC_COST = [0, 0, 300_000, 500_000, 800_000, 1_300_000, 2_000_000, 3_200_000, 5_000_000, 8_000_000, 12_500_000]
+// Para el usuario: una parte del nivel económico de su categoría, con un tope (un tercio del precio de la IA)
+const USER_SHARE = [0, 0, 0.01, 0.015, 0.025, 0.04, 0.065, 0.1, 0.16, 0.25, 0.4]
+const USER_CAP = [0, 0, 100_000, 150_000, 250_000, 400_000, 650_000, 1_000_000, 1_600_000, 2_500_000, 4_000_000]
 export const RELEGATION_LOSS = 3
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -66,7 +74,15 @@ export function ensureFacilities(st) {
 }
 
 export const facOf = (st, clubId) => st.clubs[clubId]?.fac || { train: 3, youth: 3 }
-export function upgradeCost(cur) { return cur >= FAC_MAX ? 0 : FAC_COST[cur + 1] }
+const aiCost = (cur) => (cur >= FAC_MAX ? 0 : FAC_COST[cur + 1])
+// Precio de la siguiente estrella: el del usuario si es su club; si no, el de la IA
+export function upgradeCost(cur, st, clubId) {
+  if (cur >= FAC_MAX) return 0
+  const c = st && clubId != null && clubId === st.clubId ? st.clubs[clubId] : null
+  if (!c) return aiCost(cur)
+  const n = cur + 1
+  return prizeRound(Math.max(2000, Math.min(USER_CAP[n], leagueScale(c.league) * USER_SHARE[n])))
+}
 
 // Mejora de una instalación (devuelve el coste o un error)
 export function upgradeFacility(st, clubId, key, { ledger } = {}) {
@@ -74,8 +90,8 @@ export function upgradeFacility(st, clubId, key, { ledger } = {}) {
   if (!c?.fac || !FAC_KEYS.includes(key)) return { ok: false, text: 'Instalación desconocida.' }
   const cur = c.fac[key]
   if (cur >= FAC_MAX) return { ok: false, text: `${FAC_LABEL[key]} ya tiene las 10 estrellas.` }
-  const cost = upgradeCost(cur)
-  if ((c.transferBudget || 0) < cost) return { ok: false, text: `No hay presupuesto suficiente: hacen falta ${(cost / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 })} M€.` }
+  const cost = upgradeCost(cur, st, clubId)
+  if ((c.transferBudget || 0) < cost) return { ok: false, text: `No hay presupuesto suficiente: hacen falta ${(cost / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 2 })} M€.` }
   c.transferBudget -= cost
   c.fac[key] = cur + 1
   ledger?.(st, `Mejora de ${FAC_LABEL[key].toLowerCase()} (${cur + 1} estrellas)`, -cost, 'facilities')
@@ -120,7 +136,7 @@ export function aiInvestFacilities(st, { maxPerClub = 2 } = {}) {
         const key = c.fac.train === c.fac.youth ? (focus || rand() < 0.5 ? 'youth' : 'train') : c.fac.train < c.fac.youth ? 'train' : 'youth'
         const cur = c.fac[key]
         if (cur >= FAC_MAX) break
-        const cost = upgradeCost(cur)
+        const cost = aiCost(cur)
         if ((c.transferBudget || 0) < cost * (focus ? 1.2 : 3)) break
         c.transferBudget -= cost
         c.fac[key] = cur + 1
@@ -139,7 +155,7 @@ export function focusInvest(st, clubId) {
   for (let k = 0; k < 4; k++) {
     const key = c.fac.youth < FAC_MAX && c.fac.youth <= c.fac.train ? 'youth' : c.fac.train < FAC_MAX ? 'train' : c.fac.youth < FAC_MAX ? 'youth' : null
     if (!key) break
-    const cost = upgradeCost(c.fac[key])
+    const cost = aiCost(c.fac[key])
     if ((c.transferBudget || 0) < cost * 1.2) break
     c.transferBudget -= cost
     c.fac[key] += 1

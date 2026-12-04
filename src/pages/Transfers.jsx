@@ -39,7 +39,7 @@ function Market() {
   const [conf, setConf] = useState('')
   const [country, setCountry] = useState('')
   const [league, setLeague] = useState('')
-  const [club, setClub] = useState(0) // -1 = «Agentes libres», como un equipo más (igual que en World Soccer Champs)
+  const [club, setClub] = useState(0) // -1 = «Agentes libres», como un equipo más
   const [age, setAge] = useState(99)
   const [maxPrice, setMaxPrice] = useState(0)
   const [band, setBand] = useState('')
@@ -53,7 +53,7 @@ function Market() {
   }, [state, conf])
   const leagues = country ? LEAGUES_BY_COUNTRY[country] || [] : []
   const clubs = useMemo(() => (league ? Object.values(state.clubs).filter((c) => c.league === league && c.id !== state.clubId).sort((a, b) => a.name.localeCompare(b.name, 'es')) : []), [state, league])
-  // Los filtros se preparan arriba y se aplican con «Ver jugadores» (como en World Soccer Champs): la lista no cambia
+  // Los filtros se preparan arriba y se aplican con «Ver jugadores»: la lista no cambia
   // con cada filtro que tocas, solo al pulsar el botón (o al cambiar el orden o el atajo de agentes libres)
   const draft = { q, group, pos, conf: free ? '' : conf, country: free ? '' : country, league: free ? '' : league, club: free ? 0 : club, maxAge: age, maxPrice, minOvr: ob.lo, maxOvr: ob.hi, free }
   const draftKey = JSON.stringify(draft)
@@ -64,7 +64,7 @@ function Market() {
   const resRef = useRef(null)
   const panelRef = useRef(null)
   // Al pulsar «Ver jugadores» los filtros se recogen en una barra (con lo elegido) y se baja a la lista: así se ve
-  // enseguida el resultado, como la pantalla de resultados de World Soccer Champs. «Cambiar filtros» los vuelve a abrir.
+  // enseguida el resultado. «Cambiar filtros» los vuelve a abrir.
   const [open, setOpen] = useState(true)
   const showPlayers = (next = draft) => {
     setApplied(next)
@@ -153,7 +153,7 @@ function Market() {
             options={[{ value: 'ovr', label: 'Media (más alta)' }, { value: 'ovrAsc', label: 'Media (más baja)' }, { value: 'pot', label: 'Potencial' }, { value: 'value', label: 'Valor' }, { value: 'age', label: 'Edad' }, { value: 'name', label: 'Nombre' }]} />
         </div>
       </div>
-      {free && <div className="rounded-2xl border border-accent-green/30 bg-accent-green/5 px-4 py-2.5 text-xs text-text-body">Como en World Soccer Champs: los agentes libres no tienen club con el que negociar, pero no salen gratis. Su precio (el de su valor de mercado) es la prima de fichaje, el sueldo y las comisiones, todo junto: lo pagas y el jugador es tuyo.</div>}
+      {free && <div className="rounded-2xl border border-accent-green/30 bg-accent-green/5 px-4 py-2.5 text-xs text-text-body">Los agentes libres no tienen club con el que negociar, pero no salen gratis. Su precio (el de su valor de mercado) es la prima de fichaje, el sueldo y las comisiones, todo junto: lo pagas y el jugador es tuyo.</div>}
       <div ref={listRef} data-testid="lista-mercado" className="rounded-3xl border border-border-default bg-surface-800 overflow-x-auto scroll-mt-20">
         {dirty && <div className="px-4 py-2 border-b border-border-default text-[11px] text-accent-gold">Has cambiado los filtros: pulsa «Ver jugadores» para actualizar la lista.</div>}
         <table className="w-full">

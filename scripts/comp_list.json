@@ -247,6 +247,7 @@
 {"key":"RECOPA","kind":"intl","name":"Recopa Sudamericana","country":null},
 {"key":"INTERCONT","kind":"intl","name":"Copa Intercontinental de la FIFA","country":null},
 {"key":"CUP-ENG","kind":"cup","name":"FA Cup","country":"ENG"},
+{"key":"LCUP-ENG","kind":"cup","name":"Carabao Cup","country":"ENG"},
 {"key":"CUP-SCO","kind":"cup","name":"Copa de Escocia","country":"SCO"},
 {"key":"CUP-WAL","kind":"cup","name":"Copa de Gales","country":"WAL"},
 {"key":"CUP-ESP","kind":"cup","name":"Copa del Rey","country":"ESP"},

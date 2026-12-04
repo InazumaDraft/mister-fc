@@ -23,7 +23,7 @@ export function basePlayers() {
 }
 
 // Agentes libres reales al empezar la temporada 2026/27 (scripts/fetch_free_agents.py: jugadores que FotMob da sin club),
-// como en World Soccer Champs. Mismo formato que los demás, sin club (0) y con su último club.
+// Mismo formato que los demás, sin club (0) y con su último club.
 export const FREE_AGENTS_V = FA.v || 1
 export function baseFreeAgents() {
   const ix = Object.fromEntries(FA.fields.map((k, i) => [k, i]))

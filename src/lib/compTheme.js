@@ -25,7 +25,7 @@ export function compKey(comp) {
   }
 }
 export const compKeyOf = (state, compId) => compKey(state?.comps?.[compId])
-export const countryOfKey = (key) => (!key ? null : /^(CUP|SUP)-/.test(key) ? key.slice(4) : LEAGUE_BY_ID[key]?.country || null)
+export const countryOfKey = (key) => (!key ? null : /^(CUP|SUP|LCUP)-/.test(key) ? key.slice(key.indexOf('-') + 1) : LEAGUE_BY_ID[key]?.country || null)
 // Colores para una clave: los suyos o, si no hay logo real (copas y supercopas muy pequeñas), los de la primera
 // división de su país
 export function themeKey(key) {

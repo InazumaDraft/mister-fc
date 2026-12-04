@@ -9,7 +9,7 @@ import {
 } from './comps'
 import { ratingValue, squadSize } from './squads'
 import { rand } from '../utils'
-import { buildCups, CUP_ENTRANTS, cupPairs, cupRoundDates, upgradeCups } from './cups'
+import { buildCups, CUP_ENTRANTS, cupPairs, cupRoundDates, upgradeCups, addLeagueCups } from './cups'
 import { buildNational, NT_ENTRANTS } from './nations'
 // Participantes que solo se conocen cuando empieza la fase (Mundial de Clubes, fases finales de selecciones…)
 const ENTRANTS = { ...CUP_ENTRANTS, ...NT_ENTRANTS }
@@ -77,7 +77,7 @@ export function coefTotal(st, code) {
   const h = st.coefHist[code] || []
   return h.slice(-4).reduce((a, b) => a + b, 0) + coefCurrent(st, code)
 }
-// move: puestos que ha subido (+) o bajado (−) desde que empezó la temporada (como en World Soccer Champs), respecto al
+// move: puestos que ha subido (+) o bajado (−) desde que empezó la temporada, respecto al
 // ranking del primer día de la temporada (st.coefStart, que se guarda al crearla). Partidas de antes, sin ese dato: el
 // de las cuatro temporadas cerradas
 function coefRows(st) {
@@ -1161,7 +1161,7 @@ function buildContinental(st, Y, ent, { start }) {
 // que quedan; la Copa Asiática, la clasificación para la Eurocopa, la Copa Africana, la Copa Oro…)
 // Copas de partidas antiguas que aún no han empezado: se rehacen con su formato real
 export function upgradeSeasonCups(st) {
-  const n = upgradeCups(st)
+  const n = upgradeCups(st) + addLeagueCups(st)
   if (n) progressComps(st)
   return n
 }
@@ -1206,7 +1206,8 @@ export function seasonSnapshot(st) {
   }
   for (const comp of Object.values(st.comps)) {
     if (comp.champion == null) continue
-    if (comp.kind === 'cup') {
+    // (la copa de la liga, la Carabao Cup, no cuenta para la supercopa: la Community Shield es de la FA Cup)
+    if (comp.kind === 'cup' && !comp.lc) {
       const s = comp.stages[comp.stages.length - 1]
       prev.cup[comp.country] = { champ: comp.champion, runner: s.rounds?.[s.rounds.length - 1]?.ties?.[0]?.l ?? null }
     }

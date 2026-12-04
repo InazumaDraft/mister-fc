@@ -1,4 +1,4 @@
-// Palmarés de los clubes, como la vitrina de World Soccer Champs: trofeos dibujados con el número de títulos.
+// Palmarés de los clubes, en una vitrina: trofeos dibujados con el número de títulos.
 // Datos reales (FotMob + Copa Intertoto de Wikipedia, scripts/build_honours.py) más los títulos ganados en la partida.
 // Los trofeos con ilustración (assets/trophies/*.webp) están dibujados a partir de fotos del trofeo real (forma, asas,
 // base y colores); el resto, dibujos SVG del mismo estilo (contorno oscuro, metal con brillo) con la cinta del país.
@@ -7,7 +7,7 @@ import HON from '../data/world/honours.json'
 import { useGame } from '../store'
 import { Crest, cx } from './ui'
 import { COUNTRIES, LEAGUE_BY_ID } from '../game/career'
-import { cupNameOf, superNameOf } from '../game/world/cups'
+import { cupNameOf, superNameOf, LEAGUE_CUP } from '../game/world/cups'
 import { NT_BY_ID } from '../game/world/nations'
 import ucl from '../assets/trophies/ucl.webp'
 import uel from '../assets/trophies/uel.webp'
@@ -62,11 +62,13 @@ export function careerTitles(st, clubId) {
   for (const [cid, list] of Object.entries(st.honours)) {
     if (/^(PO|EPO|PL)-/.test(cid)) continue
     // copas y supercopas nacionales, y competiciones mundiales de clubes
-    const cup = /^CUP-(.+)$/.exec(cid), sup = /^SUP-(.+)$/.exec(cid), I = INTL_TROPHY[cid]
-    if (cup || sup || I) {
+    const cup = /^CUP-(.+)$/.exec(cid), sup = /^SUP-(.+)$/.exec(cid), I = INTL_TROPHY[cid], lc = /^LCUP-(.+)$/.exec(cid)
+    if (cup || sup || I || lc) {
       for (const h of list) {
         if (h.champion !== clubId) continue
-        if (I) out.push({ fid: 0, art: I[0], name: I[1], cat: 'int', order: I[2], season: h.season, key: 'c' + cid })
+        // copa de la liga (Carabao Cup): se suma a la «Copa de la Liga (EFL Cup)» del palmarés real (FotMob 133)
+        if (lc) out.push({ fid: LEAGUE_CUP[lc[1]]?.fid || 0, art: 'copa_liga', name: 'Copa de la Liga (EFL Cup)', cat: 'nac', order: 13, season: h.season, key: 'c' + cid })
+        else if (I) out.push({ fid: 0, art: I[0], name: I[1], cat: 'int', order: I[2], season: h.season, key: 'c' + cid })
         else if (cup) out.push({ fid: 0, art: cup[1] === 'ESP' ? 'copa_rey' : 'copa', name: cupNameOf(cup[1]), cat: 'nac', order: 11, season: h.season, key: 'c' + cid })
         else out.push({ fid: 0, art: SUPER_ART[sup[1]] || 'supercopa', name: superNameOf(sup[1]), cat: 'nac', order: 12, season: h.season, key: 'c' + cid })
       }

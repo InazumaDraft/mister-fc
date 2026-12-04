@@ -27,8 +27,7 @@ const EFFECT = {
   youth: (n) => `${academyIntake(n)} canteranos nuevos cada temporada (la cantera se renueva entera cada año), con más calidad y potencial cuantas más estrellas.`,
 }
 
-function FacilityCard({ k, stars, budget, onUpgrade }) {
-  const cost = upgradeCost(stars)
+function FacilityCard({ k, stars, budget, cost, onUpgrade }) {
   const maxed = stars >= FAC_MAX
   const afford = budget >= cost
   return (
@@ -82,16 +81,16 @@ export default function Facilities() {
     <div className="max-w-5xl mx-auto px-4 pb-8">
       <PageTitle sub={`${c.name} · presupuesto de fichajes ${money(c.transferBudget)}`}>Instalaciones</PageTitle>
       <div className="grid sm:grid-cols-2 gap-4">
-        {['train', 'youth'].map((k) => <FacilityCard key={k} k={k} stars={fac[k]} budget={c.transferBudget} onUpgrade={() => setConfirm(k)} />)}
+        {['train', 'youth'].map((k) => <FacilityCard key={k} k={k} stars={fac[k]} budget={c.transferBudget} cost={upgradeCost(fac[k], state, c.id)} onUpgrade={() => setConfirm(k)} />)}
       </div>
       {confirm && (
         <div ref={confirmRef} data-testid="confirmar-mejora" className="scroll-mb-28 scroll-mt-20 mt-4 rounded-3xl border border-accent/40 bg-accent/[0.06] p-4 flex flex-wrap items-center gap-3">
-          <p className="text-sm text-text-body flex-1 min-w-[220px]">¿Mejorar <b className="text-text-primary">{FAC_LABEL[confirm].toLowerCase()}</b> a {fac[confirm] + 1} estrellas por <b className="text-text-primary">{money(upgradeCost(fac[confirm]))}</b>? Se paga del presupuesto de fichajes.</p>
+          <p className="text-sm text-text-body flex-1 min-w-[220px]">¿Mejorar <b className="text-text-primary">{FAC_LABEL[confirm].toLowerCase()}</b> a {fac[confirm] + 1} estrellas por <b className="text-text-primary">{money(upgradeCost(fac[confirm], state, c.id))}</b>? Se paga del presupuesto de fichajes.</p>
           <Button variant="secondary" size="sm" onClick={() => setConfirm(null)}>Cancelar</Button>
           <Button size="sm" onClick={() => upgrade(confirm)} data-testid="confirmar-mejora-si">Mejorar</Button>
         </div>
       )}
-      <p className="mt-3 text-[11.5px] text-text-muted">Cada club empieza con las estrellas que le corresponden por su categoría y su nivel, y los rivales también invierten cuando les sobra dinero y no necesitan fichar. Si desciendes, cada instalación pierde {RELEGATION_LOSS} estrellas.</p>
+      <p className="mt-3 text-[11.5px] text-text-muted">Cada club empieza con las estrellas que le corresponden por su categoría y su nivel, y los rivales también invierten cuando les sobra dinero y no necesitan fichar. El precio de cada mejora va según el dinero que se mueve en tu categoría. Si desciendes, cada instalación pierde {RELEGATION_LOSS} estrellas.</p>
 
       <Card className="mt-6" flush title={<span className="flex items-center gap-2">Cantera <span className="text-xs font-normal text-text-muted">· {list.length} canteranos</span></span>}
         action={<span className="text-[11px] text-text-muted">Plantilla: {squadN}/{ACADEMY_MAX_SQUAD}</span>}>

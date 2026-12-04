@@ -180,7 +180,8 @@ export function seasonPrizes(st, detailFor = null) {
           const s = comp.stages[e.s]
           const fromEnd = e.s === last && s?.rounds ? s.rounds.length - 1 - e.r : 9
           let v
-          if (comp.kind === 'cup') v = S * cupShare(fromEnd, champ)
+          // la copa de la liga (Carabao Cup) reparte bastante menos que la copa
+          if (comp.kind === 'cup') v = S * cupShare(fromEnd, champ) * (comp.lc ? 0.4 : 1)
           else v = S * (SUPER_SHARE.part + (fromEnd === 0 || champ ? SUPER_SHARE.final : 0) + (champ ? SUPER_SHARE.title : 0))
           add(id, v, comp, reachedText(comp, e, champ))
         }

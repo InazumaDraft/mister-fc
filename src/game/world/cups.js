@@ -2,6 +2,9 @@
 //  · Copa de cada país (Copa del Rey, FA Cup, DFB-Pokal…) con su formato real: los clubes de menos categoría empiezan y
 //    los grandes entran más tarde (los de la Supercopa en dieciseisavos en España, la Premier en la tercera ronda en
 //    Inglaterra…), con sus reglas de sorteo, de campo y de ida y vuelta, y la final en campo neutral.
+//  · Copa de la Liga de Inglaterra (Carabao Cup, la EFL Cup) con su formato real: ronda preliminar o pases directos para
+//    que la tercera ronda tenga 32 equipos, la Premier entrando en la segunda y la tercera, penaltis sin prórroga en las
+//    cinco primeras rondas, semifinales a ida y vuelta y final en Wembley.
 //  · Supercopa de cada país: campeón de liga contra campeón de copa (España e Italia, a cuatro, en enero y diciembre).
 //  · Supercopa de Europa (agosto), Recopa Sudamericana (febrero, ida y vuelta), Copa Intercontinental de la FIFA
 //    (diciembre: Derbi de las Américas, Copa África-Asia-Pacífico, Copa Challenger y final contra el campeón de Europa)
@@ -624,7 +627,15 @@ export function cupPairs(st, s, r, teams) {
     for (let i = 0; i < Math.floor(sorted.length / 2); i++) pairs.push([sorted[i], sorted[sorted.length - 1 - i]])
     if (sorted.length % 2) pairs.push([sorted[Math.floor(sorted.length / 2)], null])
   } else if (mode === 'open') {
-    const sh = shuffle(teams)
+    let sh = shuffle(teams)
+    // equipos que no pueden cruzarse entre ellos (Champions y Europa League en la Carabao Cup): primero, cada uno
+    // contra uno de los demás; luego, sorteo puro
+    if (R.sep?.length) {
+      const sep = new Set(R.sep)
+      const S = sh.filter((id) => sep.has(id)), O = sh.filter((id) => !sep.has(id))
+      while (S.length && O.length) pairs.push([S.pop(), O.pop()])
+      sh = [...S, ...O]
+    }
     for (let i = 0; i + 1 < sh.length; i += 2) pairs.push([sh[i], sh[i + 1]])
     if (sh.length % 2) pairs.push([sh[sh.length - 1], null])
   } else {
@@ -660,6 +671,94 @@ export function cupPairs(st, s, r, teams) {
     }
     return coin() ? [a, b] : [b, a]
   })
+}
+
+// ───── copa de la liga: Carabao Cup (EFL Cup) ─────
+// Formato real (2026/27): los 92 clubes de la Premier League y la EFL. Los de la Premier que juegan en Europa entran en la
+// tercera ronda; el resto de la Premier, en la segunda; los 72 de la EFL (Championship, League One y League Two), en la
+// primera. Todo se ajusta para que la tercera ronda tenga 32 equipos: con 8 clubes en Europa cuadra solo; con 7, dos de la
+// Championship pasan directamente a la segunda ronda (con 6, cuatro…); con 9, como en 2026/27, hay una ronda preliminar
+// entre cuatro de la League Two (los dos recién ascendidos y los dos peores que no bajaron; con 10, ocho…). En la tercera
+// ronda los de la Champions y la Europa League no pueden cruzarse entre ellos. Partido único con penaltis sin prórroga si
+// hay empate (rondas 1 a 5), semifinales a ida y vuelta (prórroga y penaltis en la vuelta) y final en Wembley.
+// Fechas 2026/27: preliminar 1 ago, primera ronda 7-9 ago, segunda 25-27 ago, tercera 8-17 sep, cuarta 27-28 oct,
+// cuartos 15-16 dic, semifinales 12-13 ene y 2-3 feb, final el domingo 21 de marzo de 2027.
+export const LEAGUE_CUP = { ENG: { id: 'LCUP-ENG', name: 'Carabao Cup', abbr: 'Carabao', fid: 133 } }
+// la ronda preliminar real de 2026/27: Tranmere Rovers-Rochdale y York City-Crawley Town
+const REAL_PRELIM = { ENG: { 2026: [100345, 100303, 100315, 102594] } }
+// todas las copas de un país (copa, copa de la liga y supercopa), en el orden en que se muestran
+export const cupIdsOf = (code) => [`CUP-${code}`, `LCUP-${code}`, `SUP-${code}`]
+// clubes que juegan una competición continental concreta esta temporada (de los participantes o de la competición)
+function clubsInCont(st, ids, ent = null) {
+  const out = new Set()
+  const add = (v, d = 0) => {
+    if (d > 4 || v == null) return
+    if (Array.isArray(v)) { for (const x of v) { if (typeof x === 'number') out.add(x); else add(x, d + 1) } } else if (typeof v === 'object') for (const x of Object.values(v)) add(x, d + 1)
+  }
+  for (const id of ids) {
+    if (ent?.[id]) add(ent[id])
+    for (const s of st.comps[id]?.stages || []) { add(s.direct); add(s.entries); for (const g of s.groups || []) add(g.teams); add(s.seeds) }
+  }
+  return out
+}
+function buildLeagueCup(st, Y, code, { from = null, start = null, ent = null } = {}) {
+  const spec = LEAGUE_CUP[code]
+  if (!spec || st.comps[spec.id]) return false
+  const pools = cupPools(st, code)
+  const pl = pools.get(1) || []
+  const t2 = pools.get(2) || [], t4 = pools.get(4) || []
+  const efl = [...t2, ...(pools.get(3) || []), ...t4]
+  if (pl.length < 8 || efl.length < 16) return false
+  const cont = contClubSet(st, ent)
+  const euro = pl.filter((id) => cont.has(id))
+  // 2·(pases directos) − (clubes de la preliminar), para que la tercera ronda tenga 32 equipos
+  const D = 256 - 4 * euro.length - 4 * pl.length - 2 * efl.length
+  const B = D > 0 ? D / 2 : 0, P = D < 0 ? -D : 0
+  if (!Number.isInteger(B) || P % 4 || B > t2.length || P > t4.length) return false
+  // pases directos a la segunda ronda: los mejores de la Championship (suelen ser los que bajaron de la Premier)
+  const byes = t2.slice(0, B)
+  // ronda preliminar: la real en 2026/27; después, los más flojos de la League Two (los recién ascendidos y los últimos)
+  let prelim = []
+  if (P) {
+    const real = (REAL_PRELIM[code]?.[Y] || []).filter((id) => t4.includes(id))
+    prelim = real.length === P ? real : t4.slice(-P)
+  }
+  const skip = new Set([...byes, ...prelim])
+  const plan = [
+    ...(P ? [{ name: 'Ronda preliminar', date: '08-01', ids: prelim }] : []),
+    { name: 'Primera ronda', date: '08-08', ids: efl.filter((id) => !skip.has(id)) },
+    { name: 'Segunda ronda', date: '08-26', ids: [...pl.filter((id) => !cont.has(id)), ...byes] },
+    { name: 'Tercera ronda', date: '09-16', ids: euro, sep: true },
+    { name: 'Cuarta ronda', date: '10-28' },
+    { name: 'Cuartos de final', date: '12-16' },
+    { name: 'Semifinales', date: ['01-13', '02-03'], rule: 'pens' },
+    { name: 'Final', date: '03-21', rule: 'pens' },
+  ]
+  // cada ronda con un número par de equipos y la final con dos
+  let alive = 0
+  for (const x of plan) { alive = alive / 2 + (x.ids?.length || 0); if (alive % 2) return false }
+  if (alive !== 2) return false
+  const entries = plan.map((x) => (x.ids || []).slice())
+  const rounds = plan.map((x) => { const ds = Array.isArray(x.date) ? x.date : [x.date]; return { name: x.name, legs: ds.length, targets: ds.map((d) => seasonDate(Y, d)) } })
+  const earliest = from ? addD(from, 2) : start && start > `${Y}-07-01` ? addD(start, 1) : `${Y}-07-20`
+  const latest = `${Y + 1}-06-05`
+  let dates = pickCupDates(st, Y, code, rounds, entries, { earliest, latest, ent })
+  if (!dates) {
+    for (const x of rounds) if (x.legs > 1) { x.legs = 1; x.targets = [x.targets[0]] }
+    dates = pickCupDates(st, Y, code, rounds, entries, { earliest, latest, ent })
+  }
+  if (!dates) dates = pickCupDates(st, Y, code, rounds, entries, { earliest, latest, ent, relaxed: true })
+  if (!dates) return false
+  // los de la Champions y la Europa League (no se cruzan entre ellos en la tercera ronda)
+  const uclUel = clubsInCont(st, ['UCL', 'UEL'], ent)
+  const sep = euro.filter((id) => uclUel.has(id))
+  const stageRounds = rounds.map((x, r) => ({
+    name: x.name, legs: x.legs, dates: dates[r], want: x.targets, ties: [], left: 0, rule: plan[r].rule || 'pk',
+    ...(plan[r].sep && sep.length > 1 ? { sep } : {}),
+  }))
+  const comp = newComp(st, spec.id, { kind: 'cup', lc: true, name: spec.name, short: spec.name, abbr: spec.abbr, country: code, conf: COUNTRIES[code]?.conf, level: 2, fmt: 2 })
+  comp.stages.push({ type: 'ladder', name: 'Eliminatorias', fmt: 2, entries, cur: 0, status: 'pending', left: 0, draw: 'open', home: 'random', neutralFinal: true, rounds: stageRounds })
+  return true
 }
 
 // ───── supercopas nacionales ─────
@@ -822,15 +921,37 @@ export function buildCups(st, Y, { first = false, prev = null, from = null, star
   delete st.recopaFrom
   if ((Y + 1) % 4 === 1) buildClubWorldCup(st, Y)
   for (const code of Object.keys(LEAGUES_BY_COUNTRY)) if (COUNTRIES[code]) buildDomesticCup(st, Y, code, { from, start, prev: P, ent })
-  // mismo orden de siempre en la lista de competiciones: copa y supercopa de cada país y después las internacionales
+  for (const code of Object.keys(LEAGUE_CUP)) if (COUNTRIES[code]) { try { buildLeagueCup(st, Y, code, { from, start, ent }) } catch (e) { console.warn('Copa de la liga', code, e) } }
+  // mismo orden de siempre en la lista de competiciones: copa, copa de la liga y supercopa de cada país y después las
+  // internacionales
   const codes = Object.keys(LEAGUES_BY_COUNTRY)
   const key = (id) => {
-    const m = /^(CUP|SUP)-(.+)$/.exec(id)
-    if (m) return codes.indexOf(m[2]) * 2 + (m[1] === 'CUP' ? 0 : 1)
+    const m = /^(CUP|LCUP|SUP)-(.+)$/.exec(id)
+    if (m) return codes.indexOf(m[2]) * 3 + (m[1] === 'CUP' ? 0 : m[1] === 'LCUP' ? 1 : 2)
     return 1e6 + ['USC', 'RECOPA', 'INTERCONT', 'CWC'].indexOf(id)
   }
   const added = st.compOrder.slice(n0).sort((a, b) => key(a) - key(b))
   st.compOrder.splice(n0, added.length, ...added)
+}
+
+// Partidas empezadas antes de la Carabao Cup: se añade a la temporada en curso si todavía cabe en el calendario (las
+// rondas cuya fecha ya ha pasado se juegan en las siguientes fechas libres); si no cabe, llega la temporada que viene
+export function addLeagueCups(st) {
+  if (st.seasonOver) return 0
+  let n = 0
+  for (const code of Object.keys(LEAGUE_CUP)) {
+    if (st.comps[LEAGUE_CUP[code].id] || !COUNTRIES[code]) continue
+    // pasada la mitad de enero ya no da tiempo a jugarla entera
+    if (st.date > `${st.seasonYear + 1}-01-15`) continue
+    const pos = st.compOrder.indexOf(`CUP-${code}`)
+    let ok = false
+    try { ok = buildLeagueCup(st, st.seasonYear, code, { from: st.date }) } catch (e) { console.warn('Copa de la liga', code, e); ok = false }
+    if (!ok) { if (st.comps[LEAGUE_CUP[code].id]) { delete st.comps[LEAGUE_CUP[code].id]; st.compOrder = st.compOrder.filter((x) => x !== LEAGUE_CUP[code].id) } continue }
+    // justo detrás de la copa del país
+    if (pos >= 0) { st.compOrder.splice(st.compOrder.indexOf(LEAGUE_CUP[code].id), 1); st.compOrder.splice(pos + 1, 0, LEAGUE_CUP[code].id) }
+    n++
+  }
+  return n
 }
 
 // Partidas guardadas con las copas antiguas (todos desde la primera ronda): si la copa todavía no ha empezado, se rehace

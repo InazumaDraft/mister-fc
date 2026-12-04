@@ -43,7 +43,7 @@ export default function PreMatchModal({ fixtureId, onClose }) {
           <div className="order-2 flex flex-col items-center gap-1"><CompBadge small compId={f.comp} /><span className="font-heading text-2xl font-bold text-text-muted">VS</span></div>
         </div>
         {agg && <div className="text-center text-xs text-text-secondary mt-3">Ida: {state.clubs[f.a].name} {agg[1]}-{agg[0]} {state.clubs[f.h].name}. Si el global acaba empatado habrá prórroga y penaltis.</div>}
-        {!agg && f.ko && !f.leg && <div className="text-center text-xs text-text-secondary mt-3">Partido único: si hay empate, prórroga y penaltis.</div>}
+        {!agg && f.ko && !f.leg && <div className="text-center text-xs text-text-secondary mt-3">{f.ko === 'pk' ? 'Partido único: si hay empate, penaltis directamente (sin prórroga).' : 'Partido único: si hay empate, prórroga y penaltis.'}</div>}
         {att != null && <div className="text-center text-[11px] text-text-muted mt-2">Asistencia prevista: {fmtInt(att)} espectadores</div>}
 
         {xg && (

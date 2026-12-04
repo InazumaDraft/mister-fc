@@ -168,7 +168,7 @@ HOOKS.compDone = (st, comp) => {
   }
   if ((comp.kind === 'cup' || comp.kind === 'super') && comp.champion != null) {
     const name = st.clubs[comp.champion]?.name
-    if (comp.country === me?.country || comp.champion === st.clubId) pushNews(st, { kind: 'league', title: `¡El ${name} gana ${/^(Copa|Supercopa|Coppa|Coupe|Taça|Supercoppa|Supercupa)/.test(comp.name) ? 'la' : 'el'} ${comp.name}!`, body: `El ${name} se proclama campeón: ${comp.name} ${seasonLabel(st.seasonYear)}.`, clubs: [comp.champion], comp: comp.id })
+    if (comp.country === me?.country || comp.champion === st.clubId) pushNews(st, { kind: 'league', title: `¡El ${name} gana ${/^(Copa|Supercopa|Coppa|Coupe|Taça|Supercoppa|Supercupa)|Cup$|Pokal$|Beker$|Shield$/.test(comp.name) ? 'la' : 'el'} ${comp.name}!`, body: `El ${name} se proclama campeón: ${comp.name} ${seasonLabel(st.seasonYear)}.`, clubs: [comp.champion], comp: comp.id })
     if (comp.champion === st.clubId) pushInbox(st, { from: 'Presidencia', kind: 'board', subject: `¡Campeones: ${comp.name}!`, body: `Un título más para las vitrinas. Enhorabuena, ${st.manager.name}.` })
   }
   const ul = userLeague(st)
@@ -301,7 +301,7 @@ function makePlayer(p, date, rep) {
   }
 }
 
-// Potenciales dinámicos (como en World Soccer Champs): el techo de los jóvenes varía en cada partida, así que cada
+// Potenciales dinámicos: el techo de los jóvenes varía en cada partida, así que cada
 // mundo tiene sus propias joyas ocultas y sus decepciones (el potencial solo se ve tras ojearlos)
 function dynamicPotentials(st) {
   for (const p of Object.values(st.players)) {
@@ -329,7 +329,7 @@ export function newCareer({ clubId, managerName }) {
     if (!st.clubs[p.club]) continue
     st.players[p.id] = makePlayer(p, START_DATE, st.clubs[p.club].rep)
   }
-  // agentes libres reales (sin club), como en World Soccer Champs
+  // agentes libres reales (sin club)
   for (const p of baseFreeAgents()) if (!st.players[p.id]) st.players[p.id] = makePlayer(p, START_DATE, 1)
   dynamicPotentials(st)
   st.popTarget = Object.keys(st.players).length
@@ -594,7 +594,7 @@ export function createLiveMatch(st, f) {
   m.compLabel = isFriendly(st, f) ? roundLabel(st, f) : `${compName(st, f.comp, true)} · ${roundLabel(st, f)}`
   m.comp = f.comp
   const agg = aggregateBefore(st, f)
-  const tieTxt = f.ko === 'etseed' ? 'prórroga y, si persiste, pasa el mejor clasificado' : f.ko === 'seed' ? 'pasa el mejor clasificado' : 'prórroga y penaltis'
+  const tieTxt = f.ko === 'etseed' ? 'prórroga y, si persiste, pasa el mejor clasificado' : f.ko === 'seed' ? 'pasa el mejor clasificado' : f.ko === 'pk' ? 'penaltis (sin prórroga)' : 'prórroga y penaltis'
   if (agg) m.koNote = `Ida: ${st.clubs[f.a].short} ${agg[1]}-${agg[0]} ${st.clubs[f.h].short} · si el global acaba empatado, ${tieTxt}`
   else if (f.ko && !f.leg) m.koNote = `Eliminatoria a partido único: si hay empate, ${tieTxt}`
   return m
@@ -1206,9 +1206,9 @@ export function playerInterest(st, pid, toClub = st.clubId) {
 
 export function talkKey(kind, pid) { return `${kind}:${pid}` }
 
-// ───── Fichajes del usuario, como en World Soccer Champs: se paga el valor de mercado y listo ─────
-// Precio de un jugador para el usuario: su valor de mercado. También el de los agentes libres, como en World Soccer
-// Champs: no hay club al que pagar, pero ese precio es la prima de fichaje, el sueldo y las comisiones, todo junto (y
+// ───── Fichajes del usuario: se paga el valor de mercado y listo ─────
+// Precio de un jugador para el usuario: su valor de mercado. También el de los agentes libres: no hay club al que
+// pagar, pero ese precio es la prima de fichaje, el sueldo y las comisiones, todo junto (y
 // sin regateos: nunca piden más).
 export function userPrice(st, pid) {
   const p = st.players[pid]
@@ -1247,7 +1247,7 @@ export function clubRespond(st, pid, fee) {
   }
 }
 
-// ───── Ventas del usuario, como en World Soccer Champs: pulsas «Vender» y el jugador se va ─────
+// ───── Ventas del usuario: pulsas «Vender» y el jugador se va ─────
 // Lo compra un club que pueda pagarlo y al que le encaje por nivel; paga su valor de mercado y, igual que cuando fichas
 // tú, 1 de cada 10 veces pone algo más (3, 5, 8 millones…, nunca más de 10). La oferta se decide una vez y se mantiene
 // 45 días (volver a abrir la ficha no cambia el club ni el precio).
@@ -1619,7 +1619,7 @@ function aiTransfers(st) {
   // agentes libres: clubes de su nivel que los fichan sin pagar traspaso
   const free = []
   for (const g of Object.values(pool)) for (const p of g) if (!p.club && p.age <= 33) free.push(p)
-  // pocos al día y solo clubes cortos de plantilla: como en World Soccer Champs, la bolsa sigue ahí para el usuario
+  // pocos al día y solo clubes cortos de plantilla: la bolsa sigue ahí para el usuario
   const nf = Math.min(free.length, Math.round(n / 14))
   if (!nf) return
   const clubs = Object.values(st.clubs).filter((c) => c.league && c.id !== st.clubId)
@@ -1939,7 +1939,7 @@ export function addFreeAgents(st) {
 }
 
 // ───────────────────────── Ofertas de trabajo (fin de temporada) ─────────────────────────
-// Como en World Soccer Champs: te ofrecen banquillos de clubes de un nivel parecido al tuyo; si cumples el objetivo,
+// Ofertas de trabajo: te ofrecen banquillos de clubes de un nivel parecido al tuyo; si cumples el objetivo,
 // asciendes o ganas títulos, de clubes mejores (y si desciendes, peores). Unas cinco ofertas variadas: de tu país, de
 // otras ligas de tu continente y alguna de más lejos.
 function makeJobOffers(st, summary) {
@@ -2012,7 +2012,7 @@ function switchUserClub(st, newId) {
 export function upgradeUserFacility(st, key) {
   return upgradeFacility(st, st.clubId, key, { ledger: (s2, concept, amount, kind) => ledger(s2, concept, amount, kind, { budget: true }) })
 }
-// Cantera del usuario (como en World Soccer Champs): cada temporada llega una hornada nueva de canteranos (de 15 a 17
+// Cantera del usuario: cada temporada llega una hornada nueva de canteranos (de 15 a 17
 // años) y los que no subiste se marchan. Subir a uno al primer equipo cuesta dinero: más cuanto mejor es. La mayoría son
 // del país del club, pero alguno viene de fuera. Partidas antiguas o cambio de club: la cantera se crea al momento.
 export function ensureAcademy(st, reuse = null) {
@@ -2154,7 +2154,7 @@ const HEIGHT = { PO: [183, 199], CT: [179, 196], DC: [175, 195] }
 // Jugador inventado: canterano de la cantera del usuario (academy) o nuevo talento de cualquier club del mundo.
 // Nombre al azar con nombres y apellidos reales de su nacionalidad (sin repetir nombre completo), calidad según el
 // nivel del club y las estrellas de su cantera, y de vez en cuando una joya (más en los países con más talento)
-// «Wonderkids» (como en World Soccer Champs, muy pocas veces): un chaval de 15-17 años con media de unos 50 y potencial
+// «Wonderkids» (muy pocas veces): un chaval de 15-17 años con media de unos 50 y potencial
 // de figura (85-93). En el resto del mundo salen sobre todo en los equipos flojos (media del club por debajo de
 // WK_CLUB_MAX; en los grandes ya salen promesas de ese nivel): unos pocos cada verano en todo el mundo. En tu cantera
 // lo decide ensureAcademy (WK_ACADEMY), también en un club modesto.
@@ -2428,7 +2428,7 @@ export function startNextSeason(st) {
     }
     if (!busy.has(p.id) && chance(retireChance(p, wasFree))) removed.push(p.id)
   }
-  // cada retirado de un club de la CPU deja su hueco a un juvenil de su misma demarcación (como en World Soccer Champs)
+  // cada retirado de un club de la CPU deja su hueco a un juvenil de su misma demarcación
   const retiredPos = new Map()
   for (const id of removed) {
     const p = st.players[id]
@@ -2474,7 +2474,7 @@ export function startNextSeason(st) {
     pool.splice(k, 1)
     return p
   }
-  // Nuevos talentos (como en World Soccer Champs): jugadores inventados, distintos en cada partida, que salen de las
+  // Nuevos talentos: jugadores inventados, distintos en cada partida, que salen de las
   // canteras de todo el mundo cada verano. Primero el relevo de los retirados (misma demarcación), luego los clubes que
   // no llegan a 22 y, por último, las promesas del año hasta mantener estable la población mundial (con un mínimo
   // anual para que siempre haya juventud). De vez en cuando sale una joya, también en un club modesto.

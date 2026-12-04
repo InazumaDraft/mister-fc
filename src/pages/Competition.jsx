@@ -9,6 +9,7 @@ import { finalTable, leagueZones, coefRanking, groupRanked, poLosers } from '../
 import { groupTable, combinedTable, fixturesOfComp, fxById } from '../game/world/comps'
 import { fmtDateWeek, fmtDateShort, goalMinute } from '../game/utils'
 import { CONFEDERATIONS } from '../game/world/data'
+import { cupIdsOf } from '../game/world/cups'
 
 const CONF_ORDER = ['UEFA', 'CONMEBOL', 'CONCACAF', 'AFC', 'CAF', 'OFC']
 const CONT_ORDER = ['UCL', 'UEL', 'UECL', 'LIB', 'SUD', 'CCC', 'AFC', 'CAF']
@@ -25,7 +26,7 @@ function CompPicker({ value, onChange }) {
   const { state } = useGame()
   const options = useMemo(() => {
     const me = state.clubs[state.clubId]
-    const cupsOf = (code) => [`CUP-${code}`, `SUP-${code}`].filter((id) => state.comps[id])
+    const cupsOf = (code) => cupIdsOf(code).filter((id) => state.comps[id])
     const intl = INTL_ORDER.filter((id) => state.comps[id])
     const mine = [userLeague(state), ...[...CONT_ORDER, ...cupsOf(me.country), ...intl].filter((id) => state.comps[id] && compHasUser(state, id))]
     const flagOf = (code) => <Flag code={COUNTRIES[code]?.flag} className="w-5 h-3.5" />
@@ -675,9 +676,9 @@ function World({ open }) {
               )
             })}
           </div>
-          {Object.entries(COUNTRIES).some(([code, c]) => c.conf === cf && (state.comps[`CUP-${code}`] || state.comps[`SUP-${code}`])) && (
+          {Object.entries(COUNTRIES).some(([code, c]) => c.conf === cf && cupIdsOf(code).some((id) => state.comps[id])) && (
             <div className="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2" data-testid="mundo-copas">
-              {Object.entries(COUNTRIES).filter(([code, c]) => c.conf === cf).sort((a, b) => a[1].name.localeCompare(b[1].name, 'es')).flatMap(([code, c]) => [`CUP-${code}`, `SUP-${code}`].filter((id) => state.comps[id]).map((id) => {
+              {Object.entries(COUNTRIES).filter(([code, c]) => c.conf === cf).sort((a, b) => a[1].name.localeCompare(b[1].name, 'es')).flatMap(([code, c]) => cupIdsOf(code).filter((id) => state.comps[id]).map((id) => {
                 const x = state.comps[id]
                 return (
                   <button key={id} type="button" onClick={() => open(id)} className="rounded-xl border border-border-default bg-surface-800/70 px-3 py-2 text-left hover:border-border-strong flex items-center gap-2 min-w-0">
@@ -696,7 +697,7 @@ function World({ open }) {
 }
 
 // ───────────── Coeficientes UEFA ─────────────
-// Como en World Soccer Champs: el total de cada país y, al lado, los puestos que ha subido o bajado (+1, +2, -2…)
+// Coeficientes: el total de cada país y, al lado, los puestos que ha subido o bajado (+1, +2, -2…)
 function Coefficients() {
   const { state } = useGame()
   const rows = coefRanking(state)

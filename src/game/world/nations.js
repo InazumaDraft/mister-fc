@@ -1,4 +1,4 @@
-// Selecciones nacionales y sus competiciones (como en World Soccer Champs), con el calendario FIFA real:
+// Selecciones nacionales y sus competiciones, con el calendario FIFA real:
 //  · Liga de Naciones de la UEFA (años pares: 2026/27 con los grupos reales), con cuartos en marzo y final a cuatro en junio.
 //  · Eurocopa (2028, 2032…): clasificación de marzo de un año a noviembre del siguiente (los grupos de cinco empiezan
 //    en marzo; los ocho de los cuartos de la Liga de Naciones van a grupos de cuatro), repesca en marzo y fase final en junio.

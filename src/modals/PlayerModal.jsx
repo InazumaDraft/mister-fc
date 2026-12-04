@@ -33,7 +33,7 @@ export default function PlayerModal({ pid, onClose }) {
   if (p.joined) chips.push(<Chip key="j" color="blue">Fichado {fmtDateLong(p.joined)}</Chip>)
   if (p.gen && p.gen === state.seasonYear && !mine) chips.push(<Chip key="g" color="green">Nuevo talento</Chip>)
 
-  // Vender, como en World Soccer Champs: un club paga su valor (a veces algo más, nunca más de 10 M) y se va en el acto
+  // Vender: un club paga su valor (a veces algo más, nunca más de 10 M) y se va en el acto
   const sellChk = mine ? canSell(state, pid) : null
   const askSale = () => setSale(actSync((s) => saleOffer(s, pid)))
   const doSell = () => {

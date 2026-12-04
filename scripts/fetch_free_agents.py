@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Agentes libres reales, como en World Soccer Champs: jugadores que se han quedado sin club.
+"""Agentes libres reales: jugadores que se han quedado sin club.
 
 Fuente: el registro de traspasos de FotMob (/api/data/transfers: junio–noviembre de 2026). Candidatos: jugadores cuyo
 último movimiento es «→ Free agent» (sin cesiones). Cada uno se confirma con su ficha (/api/data/playerData): sin equipo

@@ -532,7 +532,7 @@ function PickerSheet({ title, options, value, search, onClose, onPick }) {
   )
 }
 
-// «Agentes libres»: en World Soccer Champs los jugadores sin club aparecen como si fueran un equipo más con ese nombre
+// «Agentes libres»: los jugadores sin club aparecen como si fueran un equipo más con ese nombre
 export const FREE_AGENTS = 'Agentes libres'
 export function FreeAgentCrest({ className = 'w-5 h-5' }) {
   return (

@@ -320,8 +320,8 @@ también el grupo.
   Conference League con fase liga de 36 equipos y rondas previas, Libertadores, Sudamericana, Copa de Campeones de
   la CONCACAF, Liga de Campeones de la AFC y de la CAF.
 - **Coeficientes UEFA por país** (sistema de 5 temporadas). Cada resultado europeo suma puntos y la clasificación
-  decide cuántas plazas tiene cada país la temporada siguiente. La pantalla del ranking es como la de World Soccer
-  Champs: puesto, país y **total**, y al lado los **puestos que ha subido o bajado** desde que empezó la temporada
+  decide cuántas plazas tiene cada país la temporada siguiente. La pantalla del ranking muestra
+  puesto, país y **total**, y al lado los **puestos que ha subido o bajado** desde que empezó la temporada
   (+1, +2… en verde; -1, -2… en rojo; nada si sigue igual). El ranking del primer día de cada temporada se guarda
   (`st.coefStart`, con los 6 puntos de bonificación por jugar la fase liga de la Champions ya incluidos); en las
   partidas de antes se compara con el de las cuatro temporadas cerradas.
@@ -337,12 +337,12 @@ también el grupo.
   de los clubes de tu país; con «Todo el mundo» (o filtrando por confederación o país), todos, primero los de los
   clubes más fuertes, de 30 en 30 con «Ver más amistosos». Las partidas guardadas en julio, antes de la pretemporada,
   reciben sus amistosos al cargarlas.
-- **Mercado mundial, fichajes como en World Soccer Champs**: cualquier jugador se puede fichar (no hay etiquetas de
+- **Mercado mundial, fichajes al precio de mercado**: cualquier jugador se puede fichar (no hay etiquetas de
   «transferible») y el precio es su **valor de mercado**: «Fichar por X» y es tuyo (el jugador siempre firma; no hay
   salarios, cláusulas ni contratos a la vista). Muy de vez en cuando (1 de cada 10, `EXTRA_ASK_CHANCE`) el club sube el
   precio unos millones —proporcional al jugador y **nunca más de 10 M€**— y decides si lo pagas o lo dejas; esa subida
   se decide una vez por jugador (45 días), así que volver a abrir la ficha no la cambia. Ojeo de jugadores.
-- **Ventas como en World Soccer Champs**: en la ficha de tus jugadores sale **«Vender · X»** y se vende en el acto (no
+- **Ventas directas**: en la ficha de tus jugadores sale **«Vender · X»** y se vende en el acto (no
   hay «poner a la venta» ni esperar ofertas, y tampoco «dejar libre»). Lo compra un club que pueda pagarlo y al que le
   encaje por nivel (más o menos la mitad de las veces de tu país, un tercio de tu confederación y el resto de más lejos)
   y paga su **valor de mercado**; con el mismo sistema que cuando fichas, 1 de cada 10 veces pone algo más (3, 5, 8
@@ -350,7 +350,7 @@ también el grupo.
   cerrado la venta queda cerrada, el dinero entra ya y el jugador se marcha el día que abre la ventana (también si la
   temporada nueva empieza el 1 de julio); en la plantilla sale «Vendido». Hace falta un mínimo de 16 jugadores y dos
   porteros. Siguen llegando de vez en cuando ofertas de otros clubes (nunca más de 10 M por encima de su valor).
-- **Agentes libres como en World Soccer Champs**: los jugadores sin club aparecen como un equipo más, **«Agentes
+- **Agentes libres**: los jugadores sin club aparecen como un equipo más, **«Agentes
   libres»** (con su escudo, en el mercado, el buscador por club y las fichas), y **no salen gratis**: su precio es su
   valor de mercado, que es la prima de fichaje, el sueldo y las comisiones todo junto, sin negociar ni pagar más. Al
   empezar están los **agentes libres reales** de 2026/27 (`scripts/fetch_free_agents.py`: 72 jugadores que FotMob da
@@ -491,7 +491,7 @@ también el grupo.
   - Controles abajo: «Saltar» (al descanso o al final), pausa, velocidad 1x/2x/4x, sonido, táctica (cambios y centro
     táctico) y datos (estadísticas, alineaciones/notas, todos los comentarios y otros partidos). En los datos se pueden
     quitar las ocasiones claras con el balón.
-- **Palmarés de cada club** como en World Soccer Champs (`src/components/Palmares.jsx`): vitrina con los trofeos
+- **Palmarés de cada club** (`src/components/Palmares.jsx`): vitrina con los trofeos
   dibujados y el número de títulos (×36…), la última temporada ganada y, al tocar un trofeo, todas las temporadas.
   Separado en internacionales, nacionales y regionales; el total arriba. Se abre tocando cualquier equipo en las tablas
   (ficha del club → **«Ver palmarés»**, con sus trofeos principales en miniatura) y desde tu **Plantilla**. Es el
@@ -531,10 +531,28 @@ también el grupo.
   temporadas y los mejores del ranking). En la primera temporada, los campeones que se enfrentan salen del palmarés real
   (PSG–Aston Villa en la Supercopa de Europa; Flamengo, Toluca, Mamelodi Sundowns y Al Ahli en la Intercontinental…). Los
   títulos de copa, supercopa y mundiales se suman al palmarés de cada club.
+- **Carabao Cup (EFL Cup, la copa de la liga inglesa)** (4 dic; `LEAGUE_CUP` y `buildLeagueCup` en
+  `src/game/world/cups.js`, id `LCUP-ENG`): segunda copa de Inglaterra con su **formato real 2026/27**:
+  - los 92 clubes de la Premier y la EFL: la EFL (Championship, League One y League Two) entra en la primera ronda, los
+    de la Premier que no juegan en Europa en la segunda y los que juegan en Europa en la tercera;
+  - todo cuadra para que la tercera ronda tenga 32: con 8 clubes ingleses en Europa, solo; con 7, dos de la Championship
+    pasan directamente a la segunda ronda (con 6, cuatro…); con 9, como en 2026/27, **ronda preliminar** entre cuatro
+    de la League Two (la real: Tranmere-Rochdale y York-Crawley; después, los cuatro más flojos), con 10, ocho…
+    (`2·pases − preliminar = 256 − 4·Europa − 4·Premier − 2·EFL`);
+  - en la tercera ronda los de la Champions y la Europa League no se cruzan entre ellos (`sep` en la ronda);
+  - partido único con **penaltis sin prórroga** en las cinco primeras rondas (nueva regla `ko: 'pk'`, en `extraTime`),
+    **semifinales a ida y vuelta** (prórroga y penaltis en la vuelta) y **final en Wembley** (campo neutral);
+  - fechas: preliminar 1 ago, primera ronda 7-9 ago, segunda 25-27 ago, tercera 8-17 sep, cuarta 27-28 oct, cuartos
+    15-16 dic, semifinales 12-13 ene y 2-3 feb, final el 21 mar (se mueve lo justo si choca con la liga o Europa);
+  - 93 partidos por temporada, sin choques de fechas (probado: `/tmp/sim/probe_efl*.mjs`);
+  - logo real (FotMob 133) y colores verdes de su logo; reparte el 40 % de lo que da la FA Cup; el título se suma a la
+    «Copa de la Liga (EFL Cup)» del palmarés real; **no** cuenta para la Community Shield (la juega el de la FA Cup);
+  - partidas empezadas antes: se añade a la temporada en curso si cabe (hasta mediados de enero; las rondas que ya han
+    pasado se juegan en las siguientes fechas libres); si no, desde la temporada siguiente.
 - **Selecciones nacionales** (`src/game/world/nations.js`, `scripts/build_nations.py`): 146 selecciones (las
   nacionalidades con al menos 16 jugadores en el mundo del juego; Rusia no, por estar suspendida), cada una con su
   convocatoria de los 26 mejores (3 porteros) que se renueva en cada ventana. Calendario FIFA real (septiembre-octubre,
-  noviembre, marzo y junio, sin liga esos sábados) y las competiciones de World Soccer Champs con su formato: **Liga de
+  noviembre, marzo y junio, sin liga esos sábados) y las competiciones de selecciones con su formato: **Liga de
   Naciones** (años pares; 2026/27 con los grupos reales de las ligas A–D, cuartos en marzo y final a cuatro en junio;
   ascensos y descensos para la siguiente), **Eurocopa** (2028 y cada cuatro años: clasificación de marzo a noviembre
   del año siguiente con grupos de cinco y de cuatro —los de los cuartos de la Liga de Naciones—, repesca en marzo y
@@ -552,13 +570,17 @@ también el grupo.
   Asiática, la clasificación para la Eurocopa, la Copa Africana, la Copa Oro…). El resto llega con la temporada
   siguiente.
 - **Instalaciones** («Más» → Instalaciones; `src/game/facilities.js`): **Entrenamiento** y **Cantera**, de 1 a 10
-  estrellas cada una, que se mejoran por separado pagando del presupuesto de fichajes (de 0,3 M€ la 2.ª estrella a
-  12,5 M€ la 10.ª). Cada club empieza con las que le tocan por su categoría y su nivel (las grandes canteras, alguna
+  estrellas cada una, que se mejoran por separado pagando del presupuesto de fichajes. **Precio para el usuario** (4 dic,
+  más barato a petición): según el dinero de su categoría (`leagueScale`): de 1 a 10 estrellas cuesta más o menos el
+  presupuesto de una temporada y nunca más de un tercio del precio de antes (LaLiga y las grandes ligas: de 100 K la
+  2.ª estrella a 4 M la 10.ª, 10,65 M en total; Segunda: de 21 K a 820 K, 2,2 M en total; Primera Federación: 291 K en
+  total). La IA sigue con los precios de siempre (de 0,3 M€ la 2.ª estrella a 12,5 M€ la 10.ª) para que el mundo no
+  se llene de clubes de 10 estrellas. Cada club empieza con las que le tocan por su categoría y su nivel (las grandes canteras, alguna
   más); los rivales invierten cuando les sobra dinero y no necesitan fichar; al **descender, cada instalación pierde 3
   estrellas**. El entrenamiento acelera la progresión de los jugadores (del 76 % al 130 %) y frena a los veteranos con
   8 estrellas o más; la cantera da más canteranos cada temporada (de 4 a 8) y con más calidad y potencial. En la ficha
   de cada club se ven sus estrellas.
-- **Cantera** (como en World Soccer Champs; `ensureAcademy`, `academyFee` y `promoteProspect` en
+- **Cantera** (`ensureAcademy`, `academyFee` y `promoteProspect` en
   `src/game/career.js`): cada temporada llega una **hornada nueva** de canteranos de 15 a 17 años (de 4 a 8 según las
   estrellas) y **los que no subiste se marchan**: la cantera se renueva entera al empezar cada temporada (el mensaje
   de la cantera dice quién se va y quién llega; con la temporada terminada, «Instalaciones» avisa de que los que no
@@ -594,7 +616,7 @@ también el grupo.
     objetivo). Si cambias de club, el nuevo empieza con su presupuesto normal más los premios que ganó él. Los clubes
     de la CPU empiezan cada verano con lo que les da su directiva (algo menos que antes) más sus premios.
   - Partidas guardadas con la temporada ya terminada: los premios se cobran al cargarlas.
-- **Nuevos talentos** (jugadores inventados, como en World Soccer Champs; `makeYouth` en `src/game/career.js`): cada
+- **Nuevos talentos** (jugadores inventados; `makeYouth` en `src/game/career.js`): cada
   verano salen unos 4.000 jugadores nuevos de 16 a 19 años en las canteras de todo el mundo, distintos en cada partida
   (nombre y apellido al azar con nombres reales de su nacionalidad, sin repetir nombre completo; casi siempre del país
   del club y alguno de las nacionalidades que más abundan en su liga). Primero el relevo de cada retirado (misma
@@ -602,7 +624,7 @@ también el grupo.
   por último, las promesas del año, hasta mantener estable la población mundial (unos 102.000 jugadores). La calidad
   depende del nivel del club y de las estrellas de su cantera; de vez en cuando sale una joya, también en un club
   modesto (más en los países con más talento), y muy de vez en cuando una figura generacional. **Wonderkids en equipos
-  malos** (muy pocas veces, como en World Soccer Champs): además, en los clubes flojos (media del club por debajo de 62)
+  malos** (muy pocas veces): además, en los clubes flojos (media del club por debajo de 62)
   sale de vez en cuando un chaval de 16 o 17 años con media de unos 50 y potencial de figura (85-93): unos 5 o 6 cada
   verano en todo el mundo, entre casi 3.000 clubes modestos, y cuestan como cualquier chaval de su media (unos
   100.000 €). Se encuentran en el mercado con «Hasta 17 años» y «Media: 50 a 59» o «40 a 49», viendo debajo del
@@ -631,11 +653,11 @@ también el grupo.
   (del 80 % el mejor al 30 % el sexto; menos los veteranos), casi siempre en las primeras semanas del mercado y algo
   más baratos que su valor; salen en «Últimos traspasos» y en las noticias. Si el que baja es tu equipo, tus mejores
   jugadores reciben muchas más ofertas de clubes de más categoría (aceptarlas o no sigue siendo cosa tuya).
-- **Ofertas de trabajo** al acabar la temporada (como en World Soccer Champs): unas cinco ofertas de clubes de un nivel
+- **Ofertas de trabajo** al acabar la temporada: unas cinco ofertas de clubes de un nivel
   parecido al tuyo (mejores si cumples el objetivo, asciendes o ganas títulos; peores si desciendes), de tu país, de tu
   continente y de más lejos. En la pantalla de la temporada eliges quedarte o fichar por otro club; al empezar la
   siguiente temporada entrenas al nuevo (con su cantera, sus cuentas y su once) y el antiguo pasa a la IA.
-- **Premios individuales** con el criterio de World Soccer Champs (`src/game/awards.js`): **Balón de Oro** (los mejores
+- **Premios individuales** (`src/game/awards.js`): **Balón de Oro** (los mejores
   de los mejores equipos y ligas: media, goles y asistencias según el nivel de la liga, nota y títulos —Champions,
   liga, copa, Mundial, Eurocopa…— con algo de azar; podio de tres), **Bota de Oro** (goles de liga por el factor de la
   liga: ×2 en las cinco mejores por coeficiente, ×1,5 de la 6.ª a la 22.ª) y **Guante de Oro** (el mejor portero por
@@ -827,7 +849,7 @@ también el grupo.
   están en el juego) y 10 clubes galeses y parte de los venezolanos completan su plantilla con jugadores generados.
 - Todas las ligas comparten el calendario agosto-mayo: los play-offs galeses se juegan a finales de mayo (en la realidad,
   entre abril y mayo).
-- Ligas de World Soccer Champs sin datos públicos fiables: San Marino, Fiyi, Tahití, Angola y RD Congo. Los clubes de países sin liga
+- Ligas sin datos públicos fiables: San Marino, Fiyi, Tahití, Angola y RD Congo. Los clubes de países sin liga
   siguen apareciendo como invitados en las competiciones continentales.
 - Unos 150 clubes modestos (sobre todo Federal A, Ghana, Tanzania, Grecia 2.ª, Nueva Zelanda) no tienen plantilla publicada
   en ninguna fuente: sus jugadores se generan con nombres de su país. Lo mismo pasa con toda la **Serie D**, con parte de la

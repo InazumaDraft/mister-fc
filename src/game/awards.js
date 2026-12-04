@@ -1,4 +1,4 @@
-// Premios individuales de fin de temporada, con el criterio de World Soccer Champs:
+// Premios individuales de fin de temporada:
 //  · Bota de Oro: puntos por cada gol de liga según el nivel de la liga (como la Bota de Oro europea: ×2 en las cinco
 //    mejores ligas por coeficiente, ×1,5 de la 6.ª a la 22.ª y ×1 en el resto; en segunda división la mitad).
 //  · Balón de Oro: favorece a los jugadores de más media de los mejores equipos y ligas; marcar muchísimos goles en una

@@ -1,4 +1,4 @@
-// Rotación de la CPU (como la actualización que prepara World Soccer Champs): los equipos de la máquina no repiten
+// Rotación de la CPU: los equipos de la máquina no repiten
 // siempre el mismo once.
 //  · Descansan los cansados y, con el calendario apretado (dos partidos en tres días) o con un partido más importante
 //    a la vista, algunos titulares.

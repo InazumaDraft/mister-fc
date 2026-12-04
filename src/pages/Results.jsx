@@ -31,7 +31,7 @@ function compMeta(state, id) {
   const order = c.kind === 'cont' ? CONT_ORDER.indexOf(id) + 1 || 50
     : c.kind === 'intl' ? 10 + (INTL_ORDER.indexOf(id) + 1 || 9)
     : c.kind === 'nt' ? 30 + (NT_ORDER.indexOf(id) + 1 || 40)
-    : cupLike ? 100 + (LG_IDX[TOP_OF[country]] ?? 900) * 2 + (c.kind === 'cup' ? 0.4 : 0.6)
+    : cupLike ? 100 + (LG_IDX[TOP_OF[country]] ?? 900) * 2 + (c.kind === 'cup' ? (c.lc ? 0.5 : 0.4) : 0.6)
     : 100 + (LG_IDX[lid] ?? 900) * 2 + (c.kind === 'po' ? 1 : 0)
   return { country, conf, order, lid }
 }

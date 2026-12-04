@@ -53,11 +53,13 @@ function shootout(H, A) {
 // Prórroga y penaltis si la eliminatoria sigue igualada (r: resultado compacto ya registrado a 90')
 // agg: goles previos de la eliminatoria [local, visitante] desde el punto de vista del local de f
 export function extraTime(st, f, r, agg, sides = null) {
-  // «pens»: prórroga y penaltis · «etseed»: prórroga y, si sigue el empate, pasa el mejor clasificado (sin penaltis)
-  if (f.ko !== 'pens' && f.ko !== 'etseed') return r
+  // «pens»: prórroga y penaltis · «etseed»: prórroga y, si sigue el empate, pasa el mejor clasificado (sin penaltis) ·
+  // «pk»: penaltis directamente, sin prórroga (Carabao Cup)
+  if (f.ko !== 'pens' && f.ko !== 'etseed' && f.ko !== 'pk') return r
   const th = r.hs + (agg ? agg[0] : 0), ta = r.as + (agg ? agg[1] : 0)
   if (th !== ta) return r
   const { lh, la, H, A } = quickXG(st, f.h, f.a, !!f.neutral, sides)
+  if (f.ko === 'pk') { r.pens = shootout(H, A); return r }
   r.hs90 = r.hs; r.as90 = r.as
   const eh = poisson(lh * 0.3), ea = poisson(la * 0.3)
   const g = [...goalsFor(H, eh, 0, 91, 120), ...goalsFor(A, ea, 1, 91, 120)]

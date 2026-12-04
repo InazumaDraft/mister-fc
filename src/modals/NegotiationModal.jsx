@@ -4,7 +4,7 @@ import { Modal, ModalHeader, Button, Crest, RatingBadge, PosBadge, Flag, cx, Fre
 import { clubRespond, playerAgree, completeSigning, userPrice, talkKey, transferWindowOpen } from '../game/career'
 import { money } from '../game/utils'
 
-// Fichajes como en World Soccer Champs: el precio es su valor de mercado y, si lo pagas, el jugador es tuyo. Muy de vez
+// Fichajes: el precio es su valor de mercado y, si lo pagas, el jugador es tuyo. Muy de vez
 // en cuando el club sube el precio (unos millones, nunca más de 10) y decides si lo pagas o lo dejas. Los agentes libres
 // también cuestan su valor (prima de fichaje, sueldo y comisiones en un solo precio), pero nunca piden más.
 export default function NegotiationModal({ kind, pid, onClose }) {
