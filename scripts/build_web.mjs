@@ -1,6 +1,7 @@
 // Versión para publicar en la web (GitHub Pages): el index.html autocontenido más
 //  · version.json: el juego lo consulta y, si hay una versión nueva, avisa para actualizar (la partida se conserva);
 //  · manifiesto e iconos: se puede añadir a la pantalla de inicio del móvil como una app;
+//  · sw.js (service worker, en web/): con el juego abierto una vez con internet, se puede jugar sin conexión;
 //  · etiquetas para la vista previa del enlace al compartirlo (WhatsApp, Telegram, redes).
 // Resultado en build/web.
 //   npm run build:web            (SITE_URL=https://usuario.github.io/repositorio/ para la imagen de la vista previa)
@@ -39,6 +40,13 @@ const head = [
   `<meta property="og:description" content="${desc}" />`,
   ...(site ? [`<meta property="og:url" content="${site}" />`, `<meta property="og:image" content="${site}og-image.png" />`, '<meta property="og:image:width" content="1200" />', '<meta property="og:image:height" content="630" />', '<meta name="twitter:card" content="summary_large_image" />'] : []),
   `<meta name="mfc-build" content="${build}" />`,
+  // Jugar sin conexión (web/sw.js): el service worker se registra lo antes posible. La primera vez, el juego espera
+  // (como mucho 2,5 s) a que tome el control antes de descargar los datos: así quedan guardados en esa misma descarga
+  // y no hay que bajarlos dos veces (vite.standalone.config.js, window.__mfcSW)
+  '<script>(function(){try{var s=navigator.serviceWorker;if(!s||!/^https?:$/.test(location.protocol))return;var had=!!s.controller;' +
+    "var reg=s.register('sw.js').catch(function(){return null});" +
+    'window.__mfcSW=had?Promise.resolve(true):Promise.race([reg.then(function(r){return r&&new Promise(function(ok){if(s.controller)return ok(true);' +
+    "s.addEventListener('controllerchange',function(){ok(true)})})}),new Promise(function(ok){setTimeout(function(){ok(false)},2500)})])}catch(e){}})()</script>",
 ]
 let html = fs.readFileSync(path.join(root, 'build/web-html/index.html'), 'utf8')
 const h = html.indexOf('</head>')

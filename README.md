@@ -45,8 +45,11 @@ que no cambia nunca. El repositorio tiene dos ramas:
   - `build/web` lleva:
     - un `index.html` de unos 4 MB, sin los datos dentro;
     - `data/world.bin` (los jugadores, en gzip) y `data/crests.json` (los escudos), que el juego descarga al arrancar,
-      con 4 reintentos y un aviso con «Recargar» si no hay conexión;
+      con 4 reintentos y un aviso con «Recargar» si no hay conexión. Su dirección lleva la huella del contenido
+      (`data/world.bin?v=<huella>`, la pone `scripts/inject_data.mjs`): solo se vuelven a descargar cuando cambian, no
+      con cada versión del juego;
     - `version.json`;
+    - `sw.js` (copiado de `web/sw.js`): el service worker para jugar sin conexión (ver «Jugar sin conexión»);
     - el manifiesto con los iconos (se puede añadir a la pantalla de inicio del móvil como una app);
     - la imagen que sale al compartir el enlace.
 
@@ -202,6 +205,36 @@ minutos.
 - Al pulsar «Actualizar», guarda la partida y recarga con `?v=…`, para saltarse la caché de 10 minutos de GitHub Pages.
 - No avisa durante un partido en directo ni mientras se simulan días.
 
+**Jugar sin conexión.** Con el juego abierto una vez con internet, se puede jugar sin wifi ni datos: desde el icono de la
+pantalla de inicio, un acceso directo o la propia web. Lo hace `web/sw.js` (service worker, solo en la versión web):
+
+- `index.html`: primero la red, para que lleguen las versiones nuevas. Si no hay conexión, o el servidor no contesta
+  en 4 s, abre la copia guardada. Al pulsar «Actualizar» (`?v=<otra versión>`) espera a la red hasta 15 s.
+- `data/…?v=<huella>`: una dirección siempre tiene el mismo contenido. Si ya está guardada, se usa sin descargar nada,
+  también al actualizar si los datos no han cambiado.
+- La copia de `index.html` solo se cambia cuando la versión nueva ha **arrancado bien**:
+  - unos 3 s después de arrancar, `src/lib/offline.js` manda `mfc-ready` al service worker con la versión y los
+    datos que ha cargado;
+  - el service worker guarda la página (comprueba que su `<meta name="mfc-build">` es esa versión) y borra los datos
+    de versiones anteriores;
+  - así nunca queda guardada una versión sin sus datos. Si una pestaña antigua avisa tarde, la página se pide al
+    servidor y no coincide, así que la copia nunca vuelve a una versión anterior.
+- La primera vez, el script de la cabecera (`scripts/build_web.mjs`) registra el service worker y el juego espera
+  hasta 2,5 s a que tome el control antes de descargar los datos, para no bajarlos dos veces.
+- No toca `version.json` ni ninguna otra dirección. En particular, Inazuma Draft (`/Inazuma-Draft-/`, mismo origen)
+  va siempre directo a la red.
+- Cachés: `mfc-shell-v1`, `mfc-next-v1`, `mfc-data-v1` y `mfc-static-v1`, unos 25 MB. La partida sigue en IndexedDB
+  y no depende de ellas.
+- «Copia de seguridad y ayuda» muestra «Jugar sin internet: Listo» cuando esta versión ya está guardada.
+- Con el icono en la pantalla de inicio se vuelve a pedir almacenamiento persistente (salvo en Firefox, que lo
+  pregunta con una ventana).
+- Prueba `t85` (Chromium y WebKit), con un servidor propio que se apaga o se queda colgado:
+  - primera visita: datos descargados una sola vez;
+  - sin internet: arranque en unos 3 s, partida, alineación y partido en directo;
+  - conexión colgada: unos 7 s;
+  - Inazuma Draft sin tocar;
+  - «Actualizar» sin volver a bajar los datos, y la versión nueva guardada.
+
 **Copia de seguridad.** «Más → Copia de seguridad de la partida» descarga la partida en un archivo `.mfc`, comprimido
 con gzip (unos 6 MB al empezar). Ese archivo se puede cargar en cualquier navegador o dispositivo, desde la misma ventana o
 desde la portada («¿Tienes una copia de tu partida? Cárgala aquí»). Sirve para cambiar de móvil o para no perder la partida
@@ -217,8 +250,9 @@ A tener en cuenta:
   datos en `src/lib/save.js`.
 - En iPhone y iPad, Safari borra los datos de las webs que no se abren en 7 días, salvo que se hayan añadido a la
   pantalla de inicio. La ventana de copia de seguridad lo explica.
-- GitHub Pages tiene un límite orientativo de 100 GB de tráfico al mes. Con un `index.html` de unos 24 MB son unas 4.000
-  descargas completas; los navegadores no lo vuelven a descargar mientras no haya versión nueva.
+- GitHub Pages tiene un límite orientativo de 100 GB de tráfico al mes. La primera visita descarga unos 24 MB (unas
+  4.000 visitas nuevas al mes). Después, cada versión nueva solo baja el `index.html` (unos 4 MB), salvo que cambien
+  los datos.
 
 ## Cómo ejecutarlo en modo desarrollo
 

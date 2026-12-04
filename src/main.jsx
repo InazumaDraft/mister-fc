@@ -6,6 +6,7 @@ import { installDiag } from './lib/diag'
 import { GameProvider } from './store'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
+import { startOffline } from './lib/offline'
 
 installDiag()
 
@@ -24,3 +25,6 @@ createRoot(document.getElementById('root')).render(
     <div id="mfc-layer" />
   </StrictMode>,
 )
+
+// versión web: guardar esta versión en el móvil para poder jugar sin conexión (src/lib/offline.js, web/sw.js)
+startOffline()

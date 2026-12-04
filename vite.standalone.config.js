@@ -21,6 +21,10 @@ const DATA = { 'world/world.json': 'mfc-world', 'world/crests.json': 'mfc-crests
 //    memoria toda la partida (en iPhone, unos 85 MB menos).
 const FETCH = process.env.MFC_DATA === 'fetch'
 const FILES = { 'mfc-world': 'data/world.bin', 'mfc-crests': 'data/crests.json' }
+// en la dirección de los datos va la huella de su contenido (data/world.bin?v=<huella>), que pone scripts/inject_data.mjs
+// al escribirlos: solo cambia cuando cambian los datos, así que al actualizar el juego no se vuelven a descargar si no
+// han cambiado (y la copia para jugar sin conexión sigue valiendo)
+const dataMark = (key) => `__MFC_V_${key.replace(/-/g, '_')}__`
 // jugadores guardados por columnas: se rehacen las filas (con el nombre corto deducido cuando falta)
 const ROWS = `if (data.playerCols) {
   const F = data.playerFields, C = data.playerCols, n = C[F[0]].length
@@ -59,6 +63,10 @@ function inlineData() {
         const gz = key === 'mfc-world'
         return `import { gunzipSync } from 'fflate'
 async function get(url) {
+  // jugar sin conexión (web/sw.js): la página le dice al service worker qué datos guardar, y la primera vez se espera
+  // (como mucho 2,5 s, ver scripts/build_web.mjs) a que controle la página para que los guarde ya en esta descarga
+  ;(globalThis.__mfcFiles = globalThis.__mfcFiles || []).push(url)
+  try { if (globalThis.__mfcSW) await globalThis.__mfcSW } catch (e) { /* sin service worker */ }
   let err
   for (let i = 0; i < 4; i++) {
     try { const r = await fetch(url, { cache: 'force-cache' }); if (r.ok) return r; err = new Error('HTTP ' + r.status) } catch (e) { err = e }
@@ -66,7 +74,7 @@ async function get(url) {
   }
   throw new Error('no se han podido descargar los datos del juego (' + ((err && err.message) || err) + '). Revisa la conexión y recarga')
 }
-const res = await get(${JSON.stringify(FILES[key])} + '?v=' + encodeURIComponent(__MFC_BUILD__))
+const res = await get(${JSON.stringify(FILES[key] + '?v=' + dataMark(key))})
 ${gz ? `let txt = new TextDecoder().decode(gunzipSync(new Uint8Array(await res.arrayBuffer())))
 const data = JSON.parse(txt)
 txt = null

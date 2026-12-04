@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useGame } from '../store'
 import { Modal, ModalHeader, Button, cx } from '../components/ui'
 import { getDiag, onDiag, clearDiag, diagReport } from '../lib/diag'
+import { offlineSupported, offlineStatus, OFFLINE_EVENT } from '../lib/offline'
 
 export function SaveFilePicker({ children, onFile, className }) {
   const ref = useRef(null)
@@ -21,9 +22,13 @@ export default function BackupModal({ onClose }) {
   const [persisted, setPersisted] = useState(null)
   const [usage, setUsage] = useState(null)
   const [pending, setPending] = useState(null) // archivo a la espera de confirmar (sustituye la partida actual)
+  const [offline, setOffline] = useState(offlineStatus) // jugar sin conexión (src/lib/offline.js)
   useEffect(() => {
     try { navigator.storage?.persisted?.().then(setPersisted).catch(() => {}) } catch { /* sin API */ }
     try { navigator.storage?.estimate?.().then(setUsage).catch(() => {}) } catch { /* sin API */ }
+    const upd = () => setOffline(offlineStatus())
+    window.addEventListener(OFFLINE_EVENT, upd)
+    return () => window.removeEventListener(OFFLINE_EVENT, upd)
   }, [])
   const protect = async () => { try { setPersisted(!!(await navigator.storage?.persist?.())) } catch { setPersisted(false) } }
   const club = state ? state.clubs[state.clubId]?.name : null
@@ -53,11 +58,18 @@ export default function BackupModal({ onClose }) {
             <span className={cx('font-semibold', persisted ? 'text-accent-green' : 'text-text-secondary')}>{persisted == null ? '—' : persisted ? 'Sí' : 'No'}</span>
           </div>
           {persisted === false && <button type="button" onClick={protect} className="text-accent underline text-[12px]">Pedir al navegador que no lo borre</button>}
+          {offlineSupported() && (
+            <div className="flex items-center justify-between gap-2" data-testid="sin-internet">
+              <span className="text-text-muted">Jugar sin internet</span>
+              <span className={cx('font-semibold text-right', offline?.ok ? 'text-accent-green' : 'text-text-secondary')}>{offline?.ok ? 'Listo' : offline ? 'Se preparará al abrirlo con internet' : 'Preparando…'}</span>
+            </div>
+          )}
           {usage?.usage > 0 && <div className="flex items-center justify-between gap-2"><span className="text-text-muted">Espacio que ocupa el juego</span><span className="text-text-secondary">{Math.round(usage.usage / 1e6)} MB</span></div>}
         </div>
         <DiagBox />
         <ul className="text-[11.5px] text-text-muted leading-relaxed list-disc pl-4 space-y-1">
           <li>En iPhone o iPad, añade el juego a la pantalla de inicio (Compartir → «Añadir a pantalla de inicio») y juega desde ese icono: Safari borra los datos de las webs que no se abren en una semana.</li>
+          {offlineSupported() && <li>Se puede jugar sin internet (sin wifi ni datos), también desde el icono o el acceso directo: basta con haber abierto el juego una vez con conexión. Las versiones nuevas llegan cuando vuelves a tener internet.</li>}
           <li>No juegues en modo incógnito o privado: al cerrarlo se pierde la partida.</li>
           <li>Cada navegador y cada dispositivo tienen su propia partida.</li>
         </ul>

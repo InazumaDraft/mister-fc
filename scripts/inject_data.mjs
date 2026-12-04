@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import crypto from 'node:crypto'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const args = process.argv.slice(2)
@@ -47,8 +48,15 @@ for (const [id, rel, gz] of blocks) {
   }
   if (ext) {
     const out = path.join(ext, gz ? 'world.bin' : 'crests.json')
-    fs.writeFileSync(out, gz ? zlib.gzipSync(Buffer.from(txt, 'utf8'), { level: 9 }) : txt)
-    console.log(`  ${rel} → ${path.relative(root, out)} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`)
+    const buf = gz ? zlib.gzipSync(Buffer.from(txt, 'utf8'), { level: 9 }) : Buffer.from(txt, 'utf8')
+    fs.writeFileSync(out, buf)
+    // huella del contenido en la dirección (vite.standalone.config.js, dataMark): data/world.bin?v=<huella>
+    const mark = `__MFC_V_${id.replace(/-/g, '_')}__`
+    const parts = html.split(mark)
+    if (parts.length < 2) throw new Error(`Falta ${mark} en el HTML`)
+    const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
+    html = parts.join(hash)
+    console.log(`  ${rel} → ${path.relative(root, out)} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB · ?v=${hash})`)
     continue
   }
   if (gz) {
