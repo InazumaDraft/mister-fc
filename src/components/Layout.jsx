@@ -183,7 +183,7 @@ export function TopBar() {
               <span className="w-7 h-7 rounded-full bg-black/10 flex items-center justify-center max-[359px]:hidden"><ChevronRight className="w-4 h-4" /></span>
             </button>
           ) : (
-            <button type="button" onClick={() => navigate('temporada')} className="inline-flex items-center h-10 px-4 max-[359px]:px-3 whitespace-nowrap rounded-full bg-accent-gold text-[#2b1b00] font-bold text-[13px] leading-tight text-center">Resumen<span className="max-[379px]:hidden"> de temporada</span></button>
+            <button type="button" onClick={() => navigate('temporada')} className="inline-flex items-center h-10 px-4 max-[359px]:px-3 whitespace-nowrap rounded-full bg-accent-gold text-[#2b1b00] font-bold text-[13px] leading-tight text-center"><span>Resumen<span className="max-[379px]:hidden"> de temporada</span></span></button>
           )}
         </div>
       </div>

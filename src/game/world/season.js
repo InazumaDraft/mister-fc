@@ -9,6 +9,7 @@ import {
 } from './comps'
 import { ratingValue, squadSize } from './squads'
 import { rand } from '../utils'
+import { reportIssue, safeStep } from '../issues'
 import { buildCups, CUP_ENTRANTS, cupPairs, cupRoundDates, upgradeCups, addLeagueCups } from './cups'
 import { buildNational, NT_ENTRANTS } from './nations'
 // Participantes que solo se conocen cuando empieza la fase (Mundial de Clubes, fases finales de selecciones…)
@@ -67,6 +68,18 @@ export const QUOTAS = {
 export function initCoefficients(st) {
   st.coefHist = {}
   for (const row of COEF_BASE) st.coefHist[row.code] = row.seasons.slice()
+}
+// Coeficientes rotos en una partida (un caso raro): se rehacen con lo que se pueda salvar (si no, con los del principio)
+export function repairCoefficients(st) {
+  if (!st.coefHist || typeof st.coefHist !== 'object' || Array.isArray(st.coefHist)) { initCoefficients(st); return 1 }
+  let n = 0
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v)
+  for (const row of COEF_BASE) {
+    const h = st.coefHist[row.code]
+    if (!Array.isArray(h)) { st.coefHist[row.code] = row.seasons.slice(); n++ } else if (!h.every(ok)) { st.coefHist[row.code] = h.map((v) => (ok(v) ? v : 0)); n++ }
+  }
+  for (const code of Object.keys(st.coefHist)) if (!Array.isArray(st.coefHist[code])) { delete st.coefHist[code]; n++ }
+  return n
 }
 export function coefCurrent(st, code) {
   const c = st.coefSeason?.[code]
@@ -149,25 +162,69 @@ export function buildSeason(st, Y, { first = false, start = null, entrants = nul
   st.compOrder = []
   st.coefSeason = {}
   st.clubCoef = {}
+  // cada competición se monta por separado: si una falla (un caso raro que no se había previsto), se quita entera con sus
+  // partidos y la temporada sigue con todas las demás (nadie se queda sin poder empezar la temporada)
   for (const L of LEAGUES) {
     const teams = Object.values(st.clubs).filter((c) => c.league === L.id).map((c) => c.id)
     if (teams.length < 2) continue
-    buildLeague(st, leagueFormat(L, Y), Y, teams, { real: first && L.id === 'ESP1' })
+    buildSafe(st, `liga ${L.id}`, () => buildLeague(st, leagueFormat(L, Y), Y, teams, { real: first && L.id === 'ESP1' }))
   }
-  for (const L of LEAGUES) if (L.up?.playoff && st.comps[L.id]) buildPO(st, L)
-  for (const L of LEAGUES) if (L.down?.playout && st.comps[L.id]) buildPL(st, L)
-  for (const L of LEAGUES) if (L.euroPlayoff && st.comps[L.id]) buildEPO(st, L)
-  const ent = entrants || season1Entrants(st)
-  buildContinental(st, Y, ent, { start: start || `${Y}-07-01` })
-  for (const id of ['UCL', 'UEL', 'UECL']) {
-    const e = ent[id]
-    if (e) registerCoefClubs(st, [...(e.direct || []), ...(e.qual || [])])
+  for (const L of LEAGUES) if (L.up?.playoff && st.comps[L.id]) buildSafe(st, `play-off ${L.id}`, () => buildPO(st, L))
+  for (const L of LEAGUES) if (L.down?.playout && st.comps[L.id]) buildSafe(st, `play-out ${L.id}`, () => buildPL(st, L))
+  for (const L of LEAGUES) if (L.euroPlayoff && st.comps[L.id]) buildSafe(st, `play-off europeo ${L.id}`, () => buildEPO(st, L))
+  let ent = entrants
+  if (!ent) ent = safeStep('clasificados de la primera temporada', () => season1Entrants(st), {})
+  if (!buildSafe(st, 'competiciones continentales', () => buildContinental(st, Y, ent, { start: start || `${Y}-07-01` })) && entrants) {
+    // con los clasificados de esta partida no se ha podido: se prueba con los del reparto inicial
+    const ent1 = safeStep('clasificados de reserva', () => season1Entrants(st), null)
+    if (ent1 && buildSafe(st, 'competiciones continentales (reserva)', () => buildContinental(st, Y, ent1, { start: start || `${Y}-07-01` }))) ent = ent1
   }
-  buildCups(st, Y, { first, start: start || `${Y}-07-01`, prev, ent })
-  buildNational(st, Y, { first, start: start || `${Y}-07-01` })
-  buildPreseason(st, start || `${Y}-07-01`)
+  safeStep('coeficientes de los clasificados', () => {
+    for (const id of ['UCL', 'UEL', 'UECL']) {
+      const e = ent?.[id]
+      if (e) registerCoefClubs(st, [...(e.direct || []), ...(e.qual || [])])
+    }
+  })
+  buildSafe(st, 'copas', () => buildCups(st, Y, { first, start: start || `${Y}-07-01`, prev, ent }))
+  buildSafe(st, 'selecciones', () => buildNational(st, Y, { first, start: start || `${Y}-07-01` }))
+  buildSafe(st, 'pretemporada', () => buildPreseason(st, start || `${Y}-07-01`))
   progressComps(st)
-  snapshotCoefStart(st)
+  safeStep('coeficientes al empezar', () => snapshotCoefStart(st))
+}
+// Monta una o varias competiciones; si algo falla, deshace lo que se hubiera creado a medias (competiciones nuevas y sus
+// partidos) y devuelve false
+function buildSafe(st, label, fn) {
+  const before = new Set(Object.keys(st.comps))
+  const nFx = st.fixtures.length
+  try {
+    fn()
+    return true
+  } catch (e) {
+    reportIssue(`montar ${label}`, e)
+    const added = new Set(Object.keys(st.comps).filter((id) => !before.has(id)))
+    for (const id of added) delete st.comps[id]
+    st.compOrder = st.compOrder.filter((id) => st.comps[id])
+    // fuera todos los partidos creados en este paso (también los que se hubieran añadido a otra competición que ya
+    // existía: a esa se le vuelven a contar los pendientes)
+    if (st.fixtures.length > nFx) {
+      const touched = new Set(st.fixtures.slice(nFx).map((f) => f.comp).filter((id) => !added.has(id) && st.comps[id]))
+      st.fixtures = st.fixtures.slice(0, nFx)
+      for (const id of touched) recountLeft(st, st.comps[id])
+    }
+    return false
+  }
+}
+// Vuelve a contar los partidos pendientes de cada fase y ronda de una competición (tras quitar partidos)
+function recountLeft(st, comp) {
+  if (!comp) return
+  for (const s of comp.stages || []) { s.left = 0; for (const R of s.rounds || []) R.left = 0 }
+  for (const f of st.fixtures) {
+    if (f.comp !== comp.id || f.r) continue
+    const s = comp.stages[f.stage]
+    if (!s) continue
+    s.left = (s.left || 0) + 1
+    if (f.round != null && s.rounds?.[f.round]) s.rounds[f.round].left = (s.rounds[f.round].left || 0) + 1
+  }
 }
 
 // ───────────── Pretemporada ─────────────
@@ -842,37 +899,57 @@ export function progressComps(st) {
     for (const id of st.compOrder) {
       const comp = st.comps[id]
       if (!comp || comp.done) continue
-      if (comp.waiting) {
-        if (comp.waitFor.every((w) => st.comps[w]?.done)) { startPO(st, comp); changed = true }
-        continue
-      }
-      const sIdx = comp.stages.findIndex((s) => s.status === 'active')
-      if (sIdx < 0) {
-        const p = comp.stages.findIndex((s) => s.status === 'pending')
-        if (p < 0) { finishComp(st, comp); changed = true; continue }
-        if (depsOk(st, comp, p)) { activateStage(st, comp, p); changed = true }
-        continue
-      }
-      const s = comp.stages[sIdx]
-      if (s.type === 'ko' || s.type === 'ladder') {
-        const R = s.rounds[s.cur]
-        if (R.left > 0) continue
-        for (const t of R.ties) resolveTie(st, t)
-        onRoundDone(st, comp, sIdx, s.cur)
-        if (s.cur < s.rounds.length - 1) {
-          if (s.type === 'ko') createKORound(st, comp, sIdx, s.cur + 1)
-          else createLadderRound(st, comp, sIdx, s.cur + 1)
-          changed = true
-          continue
-        }
-        finishStage(st, comp, sIdx)
-        changed = true
-      } else if (s.left <= 0) {
-        finishStage(st, comp, sIdx)
+      try {
+        if (progressComp(st, comp)) changed = true
+      } catch (e) {
+        // una competición que no puede seguir (un caso raro que no se había previsto) se da por terminada tal cual: así
+        // nunca impide que acabe la temporada
+        reportIssue(`avanzar ${id}`, e)
+        safeStep(`cerrar ${id}`, () => finishComp(st, comp), () => { comp.done = true })
+        if (!comp.done) comp.done = true
         changed = true
       }
     }
   }
+}
+// Un paso de una competición; devuelve true si ha cambiado algo
+function progressComp(st, comp) {
+  if (comp.waiting) {
+    // (una competición de la que se espera el resultado y que no existe en esta partida no la bloquea)
+    if ((comp.waitFor || []).every((w) => !st.comps[w] || st.comps[w].done)) { startPO(st, comp); return true }
+    return false
+  }
+  const sIdx = comp.stages.findIndex((s) => s.status === 'active')
+  if (sIdx < 0) {
+    const p = comp.stages.findIndex((s) => s.status === 'pending')
+    if (p < 0) { finishComp(st, comp); return true }
+    if (depsOk(st, comp, p)) { activateStage(st, comp, p); return true }
+    return false
+  }
+  const s = comp.stages[sIdx]
+  if (s.type === 'ko' || s.type === 'ladder') {
+    const R = s.rounds[s.cur]
+    if (R.left > 0) return false
+    for (const t of R.ties) resolveTie(st, t)
+    onRoundDone(st, comp, sIdx, s.cur)
+    if (s.cur < s.rounds.length - 1) {
+      if (s.type === 'ko') createKORound(st, comp, sIdx, s.cur + 1)
+      else createLadderRound(st, comp, sIdx, s.cur + 1)
+      return true
+    }
+    finishStage(st, comp, sIdx)
+    return true
+  } else if (s.left <= 0) {
+    finishStage(st, comp, sIdx)
+    return true
+  }
+  return false
+}
+// Cierra una competición que se ha quedado atascada (red de seguridad del final de temporada, en career.js)
+export function forceFinishComp(st, comp) {
+  if (!comp || comp.done) return
+  safeStep(`cerrar ${comp.id}`, () => finishComp(st, comp), () => { comp.done = true })
+  if (!comp.done) comp.done = true
 }
 
 function depsOk(st, comp, p) {

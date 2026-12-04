@@ -740,6 +740,52 @@ también el grupo.
 - **Todo en vertical**: el juego usa siempre el diseño del móvil, con la barra flotante abajo. En pantallas anchas
   (ordenador, tableta o móvil girado) se ve en una columna centrada de 440 px con su propio scroll: las ventanas, el
   menú y el partido en directo quedan dentro de la columna. Nunca se muestra en horizontal.
+- **La temporada siempre avanza, sin fin** (4 dic; `src/game/issues.js`, `rescueSeason`, `unstickUserFixture`,
+  `repairSeasonEnd`, `SafeBoundary`). Algunas personas no podían pasar a la temporada siguiente. Ahora ningún fallo
+  puede dejar a nadie atascado:
+  - **Cada paso va por separado** (`safeStep`): en el cierre de la temporada (palmarés, premios, ascensos y descensos,
+    resumen, ofertas, noticias), en el paso a la siguiente (ascensos, cambio de club, edades y retiradas, juveniles,
+    presupuestos, cantera, mensajes), al montar cada competición (`buildSafe` en `buildSeason`: si una no se puede
+    montar se quita entera con sus partidos y la temporada sigue con las demás), en cada partido de un día y en cada
+    tarea diaria (forma, mercado, ojeadores…). Si un paso falla, se salta, se sigue con los demás y el fallo queda
+    apuntado en el informe de errores («Más → Copia de seguridad → Copiar informe»).
+  - **Partidos con la fecha ya pasada**: una ronda que se sorteaba más tarde de lo previsto podía quedar con partidos en
+    una fecha que ya había pasado. No se jugaban nunca, la competición no terminaba y la temporada tampoco; si era tu
+    partido, «Continuar» no hacía nada. Ahora `addFixture` nunca crea un partido en una fecha pasada (si se sortea
+    mientras se juega el día, va al día siguiente; la vuelta, al menos tres días después de la ida), y los que ya
+    estaban así en una partida guardada se juegan hoy (el tuyo, el primer día libre).
+  - **Temporada que no termina** (`rescueSeason`): si ya no queda ningún partido en el calendario y alguna competición
+    sigue abierta, primero se juegan los partidos atrasados; después se sueltan las fases que esperan a algo que no va
+    a llegar; y lo que aun así no pueda acabar se da por terminado tal cual. Una competición que da error al avanzar
+    se cierra (`progressComps`), y un partido con un club que ya no existe se da por ganado al otro (3-0).
+  - **Botón de «Comenzar temporada» siempre visible**: también si la liga no tiene campeón a la vista, y si el resumen
+    no se puede dibujar sale una pantalla de reserva con el botón (`PageFallback`). Cada pantalla tiene su propia red
+    (`SafeBoundary`): si una falla, la barra de arriba y el menú siguen funcionando.
+  - **Al pulsar «Comenzar temporada»** se guarda antes la partida; si algo fallara, se vuelve a esa partida guardada y
+    se intenta otra vez, y la capa de espera siempre se quita (antes, un fallo la dejaba puesta para siempre). Un doble
+    toque no se salta una temporada.
+  - **Partidos**: si el motor del partido falla, se simula de forma sencilla y la partida sigue; si la pantalla del
+    partido en directo falla, el partido se termina simulado.
+  - **Partidas que se quedaron a medias** al cerrar la temporada con versiones anteriores (terminada pero sin resumen):
+    el cierre se completa al cargarlas (sin volver a cobrar los premios).
+  - **La temporada nueva se guarda en el acto** al terminar el cambio («Guardando la nueva temporada…»). Antes se
+    guardaba unos segundos después y, si se cerraba la app justo entonces, al volver se estaba otra vez en el resumen
+    de la temporada anterior.
+  - **Si el aparato no deja guardar** (le falta espacio, el navegador no lo permite…), se avisa con un mensaje y queda
+    en el informe de errores. Antes fallaba en silencio y al volver a abrir el juego se había perdido lo jugado.
+  - **Menos memoria en el cambio de temporada**: la temporada que acaba (partidos, competiciones y estadísticas) se
+    suelta antes de montar la nueva, para que en los móviles con poca memoria no se cierre la página a mitad del cambio.
+  - **«Simular hasta el final»** (y «Continuar» sin partidos tuyos a la vista) sigue hasta que acaba la temporada
+    (antes, como mucho 150 días por pulsación).
+  - Coeficientes rotos en una partida: se rehacen antes de calcular los clasificados para Europa
+    (`repairCoefficients`).
+  - Pruebas: 15 clubes de todo el mundo × 2 temporadas, 10 temporadas seguidas cambiando de club, filiales, ligas por
+    grupos, partidas guardadas con 9 versiones anteriores (al final, a mitad y en la segunda temporada) y una prueba de
+    fallos provocados (tu partido con la fecha pasada, una copa entera atrasada, un play-off bloqueado, una competición
+    que da error, una ronda sorteada con fecha pasada, un club que no existe y jugadores con datos rotos): en todos los
+    casos la temporada termina y la siguiente empieza. En el navegador (prueba t89): fin de temporada normal, resumen
+    que falla al dibujarse (pantalla de reserva con el botón), tu partido con la fecha pasada y un aparato que no deja
+    guardar.
 
 ## Datos
 

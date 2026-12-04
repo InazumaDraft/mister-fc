@@ -22,6 +22,8 @@ import BackupModal from './modals/BackupModal'
 import UpdateBanner from './components/UpdateBanner'
 import { ThemeController } from './components/CompLogo'
 import { crashedBefore } from './lib/diag'
+import SafeBoundary from './components/SafeBoundary'
+import { seasonLabel } from './game/career'
 
 function Modals() {
   const { modal, setModal } = useGame()
@@ -41,6 +43,43 @@ function Modals() {
     case 'backup': return <BackupModal onClose={close} />
     default: return null
   }
+}
+
+// Una pantalla que falla al dibujarse: aviso dentro de la página (la barra de arriba y el menú siguen funcionando) y, si la
+// temporada ha terminado, el botón para empezar la siguiente (nunca te quedas sin poder avanzar)
+function PageFallback({ error, retry }) {
+  const { state, navigate, nextSeason, continueGame, busy } = useGame()
+  const over = !!state?.seasonOver
+  const next = state?.nextClub && state.clubs[state.nextClub]
+  return (
+    <div className="max-w-xl mx-auto px-4 py-10 text-center" data-testid="pantalla-reserva">
+      <div className="text-3xl">⚠️</div>
+      <h1 className="font-heading text-xl font-bold text-text-primary mt-2">Esta pantalla no se ha podido mostrar</h1>
+      <p className="text-sm text-text-muted mt-1">Tu partida está guardada y puedes seguir jugando.</p>
+      <p className="text-[11px] text-text-faint mt-2 break-words">{String(error?.message || error).slice(0, 160)}</p>
+      <div className="mt-5 flex flex-col items-center gap-2.5">
+        {over && (
+          <button type="button" disabled={!!busy} onClick={nextSeason} data-testid="comenzar-temporada" className="h-11 px-6 rounded-full font-bold text-[14px] bg-accent-gold text-[#2b1b00] disabled:opacity-50">
+            {next ? `Empezar en el ${next.name}` : `Comenzar temporada ${seasonLabel((state?.seasonYear || 2026) + 1)}`}
+          </button>
+        )}
+        {!over && <button type="button" disabled={!!busy} onClick={continueGame} className="h-11 px-6 rounded-full font-bold text-[14px] bg-accent text-on-accent disabled:opacity-50">Continuar</button>}
+        <button type="button" onClick={() => { retry(); navigate('inicio') }} className="h-10 px-5 rounded-full font-semibold text-[13px] bg-surface-700 text-text-primary border border-border-strong">Volver al inicio</button>
+      </div>
+    </div>
+  )
+}
+
+// Si la pantalla del partido en directo falla, el partido se termina simulado (y se ve el resultado): nunca te quedas
+// atascado en un partido
+function LiveFallback() {
+  const { finishLive, toast } = useGame()
+  useEffect(() => {
+    toast('El partido en directo ha fallado: se ha terminado simulado.', 'warn')
+    const t = setTimeout(() => finishLive(), 50)
+    return () => clearTimeout(t)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="min-h-dvh-safe flex items-center justify-center text-sm text-text-muted">Terminando el partido…</div>
 }
 
 // Capa de espera mientras el motor trabaja (crear el mundo, simular jornadas, nueva temporada)
@@ -83,7 +122,7 @@ export default function App() {
     </div>
   )
   if (!state) return (<><ThemeController /><AppBar /><NewGame /><Footer /><Modals /><Toasts /><BusyOverlay /><UpdateBanner /><CrashNotice /></>)
-  if (route.path === 'partido' && live) return (<><ThemeController /><LiveMatch /><Modals /><Toasts /></>)
+  if (route.path === 'partido' && live) return (<><ThemeController /><SafeBoundary name="partido en directo" fallback={() => <LiveFallback />}><LiveMatch /></SafeBoundary><Modals /><Toasts /></>)
 
   const [top, sub] = route.path.split('/')
   let page
@@ -103,7 +142,9 @@ export default function App() {
       <ThemeController />
       <Sidebar />
       <TopBar />
-      <main className="text-text-body lg:[&>div]:px-8">{page}</main>
+      <main className="text-text-body lg:[&>div]:px-8">
+        <SafeBoundary resetKey={`${route.path}|${state.seasonYear}|${state.seasonOver ? 1 : 0}`} name={route.path} fallback={(err, retry) => <PageFallback error={err} retry={retry} />}>{page}</SafeBoundary>
+      </main>
       <Footer />
       <BottomNav />
       <Modals />

@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   SAVE_KEY, refreshBaseNames, fixPlayerBirths, addFreeAgents, ensureAcademy, newCareer, standings, currentTable, nextUserFixture, advanceUntilEvent, fixLineup, simulateFixture, createLiveMatch,
-  playUserDay, startNextSeason, sameDayFixtures, leaguePos, ensureSeasonPrizes, ensurePreseason,
+  playUserDay, startNextSeason, sameDayFixtures, leaguePos, ensureSeasonPrizes, ensurePreseason, unstickUserFixture, repairSeasonEnd,
 } from './game/career'
 import { simulateToEnd, matchResult } from './game/engine'
 import { removeItem, setItem, getItem } from './lib/storage'
+import { logEvent } from './lib/diag'
+import { onGameIssue } from './game/issues'
 import { idbGet, idbSet, idbDel, packState, unpackState } from './lib/save'
 import { exportSaveBlob, downloadBlob, saveFileName, readSaveFile } from './lib/backup'
 import { onLayerEntry } from './lib/backstack'
@@ -22,6 +24,10 @@ import { LEAGUES, CLUB_BASE, PLAYER_COUNT, releaseBasePlayers, basePlayersReleas
 
 const Ctx = createContext(null)
 
+// pasos del juego que han fallado y se han saltado (para que la partida siga): quedan en el informe de errores
+onGameIssue((label, e) => logEvent('aviso', `${label}: ${e?.message || e}`, { stack: e?.stack ? String(e.stack).slice(0, 600) : undefined }))
+const errInfo = (e) => ({ stack: e?.stack ? String(e.stack).slice(0, 700) : undefined })
+
 // Pone al día una partida guardada (de esta versión o de una anterior): así las actualizaciones del juego no rompen
 // las partidas de nadie
 function prepareSave(raw) {
@@ -34,6 +40,7 @@ function prepareSave(raw) {
   try { ensureFacilities(s); ensureAcademy(s) } catch (e) { console.warn('Instalaciones', e) }
   try { ensureNations(s); addMissingSeasonComps(s) } catch (e) { console.warn('Selecciones y copas', e) }
   try { upgradeSeasonCups(s) } catch (e) { console.warn('Formato de las copas', e) }
+  try { repairSeasonEnd(s) } catch (e) { console.warn('Cierre de temporada', e) }
   try { ensureSeasonPrizes(s) } catch (e) { console.warn('Premios de la temporada', e) }
   try { ensurePreseason(s) } catch (e) { console.warn('Pretemporada', e) }
   return s
@@ -44,7 +51,10 @@ async function loadSave() {
     const raw = await idbGet(SAVE_KEY)
     if (!raw) return null
     return prepareSave(raw)
-  } catch { return null }
+  } catch (e) {
+    try { logEvent('error', `Cargar la partida: ${e?.message || e}`, { stack: e?.stack ? String(e.stack).slice(0, 700) : undefined }) } catch { /* nada */ }
+    return null
+  }
 }
 // La primera vez que se guarda, se pide al navegador que no borre los datos del juego si le falta espacio
 function askPersistence() {
@@ -64,7 +74,9 @@ function readHash() {
   return { path: path || 'inicio', params }
 }
 const sameRoute = (a, b) => a.path === b.path && JSON.stringify(a.params) === JSON.stringify(b.params)
-const later = (fn, ms = 30) => new Promise((resolve) => setTimeout(() => resolve(fn()), ms))
+// Ejecuta fn en el siguiente hueco (para que antes se pinte la capa de espera). Si fn falla, la promesa falla también
+// (antes se quedaba sin resolver y la pantalla de «Preparando…» no se quitaba nunca)
+const later = (fn, ms = 30) => new Promise((resolve, reject) => setTimeout(() => { try { resolve(fn()) } catch (e) { reject(e) } }, ms))
 
 export function GameProvider({ children }) {
   const [state, setState] = useState(null)
@@ -95,23 +107,35 @@ export function GameProvider({ children }) {
   }, [])
 
   const pendingSave = useRef(undefined) // undefined = nada pendiente; null = borrar; objeto = estado a guardar
+  // Si no se puede guardar (le falta espacio al aparato, el navegador no lo permite…) se avisa (una vez) y queda en el
+  // informe de errores. Antes fallaba en silencio: al volver a abrir el juego se había perdido lo jugado y, por ejemplo,
+  // se volvía una y otra vez al resumen de la temporada anterior
+  const saveFail = useRef(false)
+  const noteSave = (ok, where) => {
+    if (ok) { saveFail.current = false; return }
+    try { logEvent('error', `No se ha podido guardar la partida (${where})`) } catch { /* nada */ }
+    if (saveFail.current) return
+    saveFail.current = true
+    try { toast('No se ha podido guardar la partida en este aparato (puede que le falte espacio). Libera espacio o haz una copia en «Más → Copia de seguridad».', 'error') } catch { /* nada */ }
+  }
   const writeSave = useCallback((s) => {
     try {
-      if (s) { idbSet(SAVE_KEY, packState(s)).then((ok) => { if (ok) askPersistence() }) } else idbDel(SAVE_KEY)
-    } catch (e) { console.warn('No se pudo guardar', e) }
-  }, [])
+      if (s) { idbSet(SAVE_KEY, packState(s)).then((ok) => { if (ok) askPersistence(); noteSave(ok, 'guardado automático') }) } else idbDel(SAVE_KEY)
+    } catch (e) { console.warn('No se pudo guardar', e); noteSave(false, `guardado automático: ${e?.message || e}`) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Guarda ya (y espera a que esté escrito): antes de recargar para pasar a una versión nueva
   const saveNow = useCallback(async () => {
     clearTimeout(saveTimer.current)
     const pending = pendingSave.current
     pendingSave.current = undefined
     const s = pending !== undefined ? pending : stateRef.current
-    if (pending === undefined && !s) return
+    if (pending === undefined && !s) return true
     try {
-      if (s) await idbSet(SAVE_KEY, packState(s))
-      else await idbDel(SAVE_KEY)
-    } catch (e) { console.warn('No se pudo guardar', e) }
-  }, [])
+      if (s) { const ok = await idbSet(SAVE_KEY, packState(s)); noteSave(ok, 'guardar ya'); return ok }
+      await idbDel(SAVE_KEY)
+      return true
+    } catch (e) { console.warn('No se pudo guardar', e); noteSave(false, `guardar ya: ${e?.message || e}`); return false }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const persist = useCallback((s, delay = 2500) => {
     clearTimeout(saveTimer.current)
     pendingSave.current = s
@@ -261,48 +285,90 @@ export function GameProvider({ children }) {
     let st = stateRef.current
     if (!st || busy) return
     if (st.seasonOver) { navigate('temporada'); return }
-    const f0 = nextUserFixture(st)
-    if (!f0 || st.date < f0.date) {
-      setBusy('Simulando la jornada en todo el mundo…')
-      await later(() => actSync((s) => advanceUntilEvent(s)))
+    try {
+      // tu próximo partido con la fecha ya pasada sin jugar (antes «Continuar» no hacía nada): se pasa a hoy o al primer
+      // día libre y se juega con normalidad
+      const fx = nextUserFixture(st)
+      if (fx && fx.date < st.date) actSync((s) => unstickUserFixture(s))
+      st = stateRef.current
+      const f0 = nextUserFixture(st)
+      if (!f0 || st.date < f0.date) {
+        setBusy('Simulando la jornada en todo el mundo…')
+        // sin partidos tuyos a la vista se sigue hasta el final de la temporada (antes, como mucho 150 días por pulsación)
+        for (let k = 0; k < 4; k++) {
+          await later(() => actSync((s) => advanceUntilEvent(s)))
+          const s2 = stateRef.current
+          if (!s2 || s2.seasonOver || nextUserFixture(s2)) break
+        }
+      }
+    } catch (e) {
+      logEvent('error', `Continuar: ${e?.message || e}`, errInfo(e))
+      toast('Algo ha fallado al simular los días. Vuelve a pulsar «Continuar».', 'error')
+    } finally {
       setBusy(null)
     }
     st = stateRef.current
+    if (!st) return
     if (st.seasonOver) { navigate('temporada'); return }
     const f = nextUserFixture(st)
     if (f && f.date === st.date) setModal({ type: 'prematch', fixtureId: f.id })
-  }, [actSync, navigate, busy])
+  }, [actSync, navigate, busy, toast])
+
+  // Plan B si el partido no se puede jugar con el motor completo (un caso raro): se simula de forma sencilla y la partida
+  // sigue (antes «Jugar» no hacía nada y no había manera de pasar de ese partido)
+  const playFallback = useCallback((fixtureId, e) => {
+    logEvent('error', `Jugar el partido: ${e?.message || e}`, errInfo(e))
+    try { actSync((s) => playUserDay(s, fixtureId, undefined, {})) } catch (e2) { logEvent('error', `Plan B del partido: ${e2?.message || e2}`, errInfo(e2)) }
+    const f = stateRef.current?.fixtures.find((x) => x.id === fixtureId)
+    if (f?.r) { toast('El partido se ha simulado de forma rápida.', 'warn'); setModal({ type: 'report', fixtureId, fresh: true }) }
+    else if (stateRef.current?.seasonOver) navigate('temporada')
+  }, [actSync, navigate, toast])
 
   const kickOff = useCallback((mode) => {
-    const changes = actSync((s) => fixLineup(s))
-    if (changes && changes.length) toast(`Alineación corregida: ${changes.join(', ')}`, 'warn')
-    const st = stateRef.current
-    const f = nextUserFixture(st)
-    if (!f) return
-    const others = {}
-    for (const o of sameDayFixtures(st, f)) others[o.id] = simulateFixture(st, o)
-    const m = createLiveMatch(st, f)
-    setModal(null)
-    if (mode === 'sim') {
-      m.sides[m.userSide].auto = true
-      simulateToEnd(m)
-      const res = matchResult(m)
-      res.attendance = m.attendance
-      actSync((s) => playUserDay(s, f.id, res, others))
-      setModal({ type: 'report', fixtureId: f.id, fresh: true })
-      return
+    let fid = null
+    try {
+      const changes = actSync((s) => fixLineup(s))
+      if (changes && changes.length) toast(`Alineación corregida: ${changes.join(', ')}`, 'warn')
+      const st = stateRef.current
+      const f = nextUserFixture(st)
+      if (!f) return
+      fid = f.id
+      const others = {}
+      for (const o of sameDayFixtures(st, f)) { try { others[o.id] = simulateFixture(st, o) } catch { /* ese partido se simula aparte */ } }
+      const m = createLiveMatch(st, f)
+      setModal(null)
+      if (mode === 'sim') {
+        m.sides[m.userSide].auto = true
+        simulateToEnd(m)
+        const res = matchResult(m)
+        res.attendance = m.attendance
+        actSync((s) => playUserDay(s, f.id, res, others))
+        setModal({ type: 'report', fixtureId: f.id, fresh: true })
+        return
+      }
+      setLive({ m, fixtureId: f.id, others, startedAt: Date.now() })
+      navigate('partido')
+    } catch (e) {
+      setModal(null)
+      if (fid != null) playFallback(fid, e)
+      else { logEvent('error', `Jugar el partido: ${e?.message || e}`, errInfo(e)); toast('No se ha podido empezar el partido. Vuelve a intentarlo.', 'error') }
     }
-    setLive({ m, fixtureId: f.id, others, startedAt: Date.now() })
-    navigate('partido')
-  }, [actSync, navigate, toast])
+  }, [actSync, navigate, toast, playFallback])
 
   const finishLive = useCallback(() => {
     if (!live) return
     const { m, others, fixtureId } = live
-    if (!m.finished) { m.sides[m.userSide].auto = true; simulateToEnd(m) }
-    const res = matchResult(m)
-    res.attendance = m.attendance
-    actSync((s) => playUserDay(s, fixtureId, res, others))
+    try {
+      if (!m.finished) { m.sides[m.userSide].auto = true; simulateToEnd(m) }
+      const res = matchResult(m)
+      res.attendance = m.attendance
+      actSync((s) => playUserDay(s, fixtureId, res, others))
+    } catch (e) {
+      setLive(null)
+      navigate('inicio')
+      playFallback(fixtureId, e)
+      return
+    }
     setLive(null)
     const st = stateRef.current
     const f = st.fixtures.find((x) => x.id === fixtureId)
@@ -311,22 +377,63 @@ export function GameProvider({ children }) {
     // al cerrarlo, si la temporada ha terminado, se pasa al resumen de la temporada)
     if (f?.r) setModal({ type: 'report', fixtureId, fresh: true })
     else if (st.seasonOver) navigate('temporada')
-  }, [live, actSync, navigate])
+  }, [live, actSync, navigate, playFallback])
 
+  // Pasar a la temporada siguiente: tiene que funcionar SIEMPRE. Antes se guarda la partida tal cual está (punto de vuelta
+  // seguro); si aun así algo fallara, se vuelve a esa partida guardada y se intenta otra vez
+  const seasonLock = useRef(false)
   const nextSeason = useCallback(async () => {
-    setBusy('Preparando la nueva temporada: ascensos, descensos y sorteos continentales…')
-    await later(() => actSync((s) => startNextSeason(s)), 60)
-    setBusy(null)
-    navigate('inicio')
-  }, [actSync, navigate])
+    if (seasonLock.current || !stateRef.current?.seasonOver) return
+    seasonLock.current = true
+    setBusy('Preparando la nueva temporada: ascensos, descensos y sorteos… En algunos móviles tarda hasta un minuto.')
+    let ok = false
+    const year = stateRef.current.seasonYear
+    // la partida guardada justo antes de pulsar (si es la misma temporada terminada)
+    const restorePoint = async () => { const s = await loadSave(); return s?.seasonOver && s.seasonYear === year ? s : null }
+    try {
+      // si quedaba algo por guardar (p. ej. el club elegido), se guarda ya: es el punto de vuelta si algo fallara
+      if (pendingSave.current !== undefined) await saveNow()
+      await later(() => actSync((s) => startNextSeason(s)), 60)
+      ok = !!stateRef.current && !stateRef.current.seasonOver
+    } catch (e) {
+      logEvent('error', `Nueva temporada: ${e?.message || e}`, errInfo(e))
+      // vuelta a la partida guardada y segundo intento; si tampoco sale, te quedas en el resumen con la partida guardada
+      try {
+        const s = await restorePoint()
+        if (s) {
+          stateRef.current = s
+          try {
+            await later(() => actSync((x) => startNextSeason(x)), 60)
+            ok = !stateRef.current.seasonOver
+          } catch (e2) {
+            logEvent('error', `Nueva temporada (2.º intento): ${e2?.message || e2}`, errInfo(e2))
+            const s2 = await restorePoint()
+            if (s2) { stateRef.current = s2; setState({ ...s2 }) }
+          }
+        }
+      } catch (e3) {
+        logEvent('error', `Nueva temporada (vuelta atrás): ${e3?.message || e3}`, errInfo(e3))
+      }
+    } finally {
+      // la temporada nueva se guarda en el acto: si se cierra la app justo después, al volver sigue en la nueva (antes se
+      // guardaba unos segundos más tarde y, si daba tiempo a cerrarla, se volvía al resumen de la temporada anterior)
+      if (ok) { try { setBusy('Guardando la nueva temporada…'); await saveNow() } catch { /* se guardará después, como siempre */ } }
+      setBusy(null)
+      seasonLock.current = false
+    }
+    if (ok) { navigate('inicio'); return }
+    toast('No se ha podido preparar la nueva temporada. Tu partida está guardada: vuelve a pulsar el botón. Si se repite, copia el informe en «Más → Copia de seguridad» y mándaselo al creador del juego.', 'error')
+  }, [actSync, navigate, saveNow, toast])
 
+  // (cada dato por separado: si uno no se puede calcular con una partida concreta, la app sigue funcionando)
   const derived = useMemo(() => {
     if (!state) return null
+    const tryOr = (label, fn, fb) => { try { return fn() } catch (e) { logEvent('aviso', `${label}: ${e?.message || e}`, errInfo(e)); return fb } }
     return {
-      table: standings(state),
-      current: currentTable(state),
-      next: nextUserFixture(state),
-      posOf: (id) => leaguePos(state, id),
+      table: tryOr('clasificación', () => standings(state), []) || [],
+      current: tryOr('clasificación actual', () => currentTable(state), null),
+      next: tryOr('próximo partido', () => nextUserFixture(state), null),
+      posOf: (id) => tryOr('puesto', () => leaguePos(state, id), null),
     }
   }, [state])
 

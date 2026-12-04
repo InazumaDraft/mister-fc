@@ -78,9 +78,9 @@ export default function Season() {
   const lc = state.comps[lid]
   const gi = isGroupLeague(state, lid) ? groupIndexOf(state, state.comps[lid], c.id) : -1
   const zones = gi >= 0 ? leagueZones(state, lid, gi) : leagueZones(state, lid)
-  const groupName = gi >= 0 ? state.comps[lid].stages.find((s) => s.type === 'rr').groups[gi]?.name : null
+  const groupName = gi >= 0 ? state.comps[lid]?.stages.find((s) => s.type === 'rr')?.groups?.[gi]?.name : null
   const row = table.find((r) => r.id === c.id) || { pos: '—', pts: 0 }
-  const last = state.seasonOver ? state.history[state.history.length - 1] : null
+  const last = state.seasonOver ? (state.history || [])[(state.history || []).length - 1] : null
   const topR = compLeaders(state, lid, 'goals', 1)[0]
   const asR = compLeaders(state, lid, 'assists', 1)[0]
   const zam = leaders(state, 'zamora', 1)[0]
@@ -89,15 +89,17 @@ export default function Season() {
   const season = seasonLabel(state.seasonYear)
   const champ = lc?.champion ?? table[0]?.id
   const champRow = table.find((r) => r.id === champ)
-  const myConts = state.compOrder.filter((id) => ['cont', 'cup', 'super', 'intl'].includes(state.comps[id].kind) && state.fixtures.some((f) => f.comp === id && (f.h === c.id || f.a === c.id)))
+  const myConts = state.compOrder.filter((id) => ['cont', 'cup', 'super', 'intl'].includes(state.comps[id]?.kind) && state.fixtures.some((f) => f.comp === id && (f.h === c.id || f.a === c.id)))
   const reached = (id) => {
     const comp = state.comps[id]
+    if (!comp) return '—'
     if (comp.champion === c.id) return 'Campeón'
     const fs = state.fixtures.filter((f) => f.comp === id && (f.h === c.id || f.a === c.id)).sort((a, b) => (a.date < b.date ? 1 : -1))
     const f = fs[0]
     if (!f) return '—'
-    const s = comp.stages[f.stage]
-    return f.round != null ? s.rounds[f.round]?.name : s.name
+    const s = comp.stages?.[f.stage]
+    if (!s) return '—'
+    return f.round != null ? s.rounds?.[f.round]?.name || s.name : s.name
   }
   const move = last?.move ? (last.move === 'up' ? 'Ascenso' : 'Descenso') : null
   const aw = state.seasonOver ? (state.awards || []).find((a) => a.season === season) : null
@@ -138,6 +140,16 @@ export default function Season() {
             <Button variant="secondary" onClick={() => navigate('competiciones/mundo')}>Ver campeones del mundo</Button>
             <Button size="lg" variant="amber" onClick={nextSeason} data-testid="comenzar-temporada">{next ? `Empezar en el ${next.name}` : `Comenzar temporada ${seasonLabel(state.seasonYear + 1)}`}</Button>
           </div>
+        </div>
+      )}
+      {state.seasonOver && champ == null && (
+        // (sin campeón de liga a la vista: el botón para seguir tiene que estar siempre)
+        <div className="rounded-2xl border border-accent-gold/30 mb-6 p-6 flex flex-col sm:flex-row items-center gap-4">
+          <div className="flex-1 text-center sm:text-left">
+            <div className="font-heading text-2xl font-bold text-text-primary">Temporada {season} terminada</div>
+            {row.pos !== '—' && <div className="text-sm text-text-muted">Tu equipo: {row.pos}.º</div>}
+          </div>
+          <Button size="lg" variant="amber" onClick={nextSeason} data-testid="comenzar-temporada">{next ? `Empezar en el ${next.name}` : `Comenzar temporada ${seasonLabel(state.seasonYear + 1)}`}</Button>
         </div>
       )}
       {state.seasonOver && last?.prizes && <PrizeMoney prizes={last.prizes} budget={c.transferBudget} />}

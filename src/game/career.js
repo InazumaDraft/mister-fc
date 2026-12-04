@@ -10,14 +10,15 @@ import { COUNTRIES, LEAGUES, LEAGUE_BY_ID, CLUB_BASE, basePlayers, LEAGUES_BY_CO
 import {
   buildSeason, progressComps, finalTable, seasonOrder, leagueZones, computeMoves, applyMoves, computeEntrants, initCoefficients,
   coefCurrent, contMatchCoef, HOOKS, CONT, seasonLabel, lowerLeague, upperLeague, groupRanked, groupRows, groupIndexOf, canPromote, seasonSnapshot,
-  buildPreseason, isFriendly, PRE_ID,
+  buildPreseason, isFriendly, PRE_ID, forceFinishComp, repairCoefficients,
 } from './world/season'
 import { ensureNations, refreshSquads, saveNationalState, ntCompDone, NT_BY_FLAG } from './world/nations'
-import { fixturesOnDate, fixturesOfComp, fixturesOfClub, fxById, markPlayed, groupTable, combinedTable, aggregateBefore, tableFrom } from './world/comps'
+import { fixturesOnDate, fixturesOfComp, fixturesOfClub, fxById, markPlayed, groupTable, combinedTable, aggregateBefore, tableFrom, dropFixtureIndex } from './world/comps'
 import { squadOf as squadIdx, squadSize, invalidateSquads, ratingValue, setClub, addPlayer, removePlayer, allPlayers } from './world/squads'
 import { quickSim, extraTime } from './world/quick'
 import { rotationPlan, restSet, hasRotation, rotationValue } from './rotation'
 import { computeAwards } from './awards'
+import { reportIssue, safeStep } from './issues'
 import { seasonPrizes, leagueScale } from './prizes'
 import { NATIONAL_ONLY, ATHLETIC, P_DOMESTIC_LOW, allowedFor, lowTier, flagOfClub, natWeight, skipForeignLow } from './policy'
 import { ensureFacilities, facOf, upgradeFacility, relegationPenalty, aiInvestFacilities, focusInvest, trainMonthly, trainSeason, trainVeteranRelief, academyIntake, FAC_LABEL } from './facilities'
@@ -822,41 +823,62 @@ function userGroupFilter(st, ul) {
   const gi = rr.groups.findIndex((g) => g.teams.includes(st.clubId))
   return gi < 0 ? null : { rrIdx, gi }
 }
-function simDay(st, date, { fast = false, results = null } = {}) {
+function simDay(st, date, opts) {
   const fs = fixturesOnDate(st, date).filter((f) => !f.r && st.clubs[f.h] && st.clubs[f.a])
   if (!fs.length) return []
+  // mientras se juega el día, lo que se sortee (rondas nuevas) va como pronto a mañana: hoy ya no se jugaría
+  const prevSim = st.simDate
+  st.simDate = date
+  try { return simDayInner(st, date, fs, opts) } finally { if (prevSim) st.simDate = prevSim; else delete st.simDate }
+}
+function simDayInner(st, date, fs, { fast = false, results = null } = {}) {
   const ul = userLeague(st)
-  const ugf = fast ? null : userGroupFilter(st, ul)
+  const ugf = fast ? null : safeStep('grupo del usuario', () => userGroupFilter(st, ul), null)
   const official = fs.filter((f) => !isFriendly(st, f))
-  if (!fast) serveSuspensions(st, official)
+  if (!fast) safeStep('sanciones', () => serveSuspensions(st, official))
   for (const f of fs) {
-    const pre = results?.[f.id]
-    const userMatch = f.h === st.clubId || f.a === st.clubId
-    if (isFriendly(st, f)) {
-      // amistoso de pretemporada: el tuyo con el motor completo (se cansan y se pueden lesionar); los del resto del
-      // mundo, solo el marcador. Ni estadísticas, ni tarjetas, ni moral, ni récord del míster
+    // cada partido por separado: si uno falla (un caso raro), se le da un resultado y el día sigue (si no, la partida se
+    // quedaba parada en ese día para siempre)
+    let marked = false
+    try {
+      const pre = results?.[f.id]
+      const userMatch = f.h === st.clubId || f.a === st.clubId
+      if (isFriendly(st, f)) {
+        // amistoso de pretemporada: el tuyo con el motor completo (se cansan y se pueden lesionar); los del resto del
+        // mundo, solo el marcador. Ni estadísticas, ni tarjetas, ni moral, ni récord del míster
+        if (pre) applyResult(st, f, pre)
+        else if (!fast && userMatch) applyResult(st, f, simulateFixture(st, f, { userTactics: true }))
+        else f.r = quickSim(st, f).res
+        markPlayed(st, f); marked = true
+        if (userMatch) st.lastUserFixture = f.id
+        continue
+      }
+      const full = f.comp === ul && (!ugf || f.stage !== ugf.rrIdx || f.group === ugf.gi)
       if (pre) applyResult(st, f, pre)
-      else if (!fast && userMatch) applyResult(st, f, simulateFixture(st, f, { userTactics: true }))
-      else f.r = quickSim(st, f).res
-      markPlayed(st, f)
-      if (userMatch) st.lastUserFixture = f.id
-      continue
+      else if (!fast && (full || userMatch)) applyResult(st, f, simulateFixture(st, f, { userTactics: userMatch }))
+      else applyQuick(st, f, quickSim(st, f, { agg: aggregateBefore(st, f) }))
+      markPlayed(st, f); marked = true
+      if (st.comps[f.comp]?.kind === 'cont') contMatchCoef(st, f)
+      if (!fast && f.r.full) updateMorale(st, f)
+      else if (!fast && f.comp === ul) updateMorale(st, f)
+      if (!fast && userMatch) afterUserMatch(st, f)
+    } catch (e) {
+      reportIssue(`partido ${f.comp} ${f.h}-${f.a}`, e)
+      if (!marked) {
+        if (!f.r) f.r = fallbackResult(st, f)
+        safeStep('marcar partido', () => markPlayed(st, f))
+      }
     }
-    const full = f.comp === ul && (!ugf || f.stage !== ugf.rrIdx || f.group === ugf.gi)
-    if (pre) applyResult(st, f, pre)
-    else if (!fast && (full || userMatch)) applyResult(st, f, simulateFixture(st, f, { userTactics: userMatch }))
-    else applyQuick(st, f, quickSim(st, f, { agg: aggregateBefore(st, f) }))
-    markPlayed(st, f)
-    if (st.comps[f.comp]?.kind === 'cont') contMatchCoef(st, f)
-    if (!fast && f.r.full) updateMorale(st, f)
-    else if (!fast && f.comp === ul) updateMorale(st, f)
-    if (!fast && userMatch) afterUserMatch(st, f)
   }
-  if (!fast) newSuspensions(st, official)
+  if (!fast) safeStep('sanciones nuevas', () => newSuspensions(st, official))
   progressComps(st)
-  if (!fast) dayNews(st, official)
-  if (!st.seasonOver && st.compOrder.every((id) => st.comps[id].done)) seasonEnd(st)
+  if (!fast) safeStep('noticias del día', () => dayNews(st, official))
+  if (!st.seasonOver && st.compOrder.every((id) => !st.comps[id] || st.comps[id].done)) seasonEnd(st)
   return fs
+}
+// Resultado de reserva para un partido que no se ha podido simular (el simulador rápido o, si también falla, un 1-0)
+function fallbackResult(st, f) {
+  return safeStep('resultado de reserva', () => quickSim(st, f, { agg: aggregateBefore(st, f) }).res, () => ({ hs: 1, as: 0, g: [], q: 1 }))
 }
 
 // Tras un partido del usuario: taquilla y récord (sin confianza de la directiva ni destituciones)
@@ -1042,13 +1064,118 @@ export function advanceTo(st, target) {
 
 // Avanza hasta el próximo partido del usuario o hasta el final de la temporada
 export function advanceUntilEvent(st, maxDays = 150) {
+  if (!st.seasonOver) safeStep('partido atrasado', () => unstickUserFixture(st))
+  let last = null
   for (let i = 0; i < maxDays; i++) {
     if (st.seasonOver) return
     const f = nextUserFixture(st)
     if (f && f.date <= st.date) return
     if (f) { advanceTo(st, f.date); return }
+    // sin partidos tuyos: si ya no queda nada en el calendario y la temporada no termina, algo se ha quedado atascado
+    if (last == null || st.date > last) last = lastFixtureDate(st)
+    if (st.date > last) {
+      safeStep('desatascar la temporada', () => rescueSeason(st))
+      last = null
+      if (st.seasonOver) return
+      if (nextUserFixture(st)) continue
+    }
     advanceDay(st)
   }
+}
+
+// ───────────────────────── Red de seguridad: la temporada siempre avanza ─────────────────────────
+// Antes, una competición atascada (partidos con la fecha ya pasada sin jugar, una fase que espera a algo que no llega,
+// un club que no existe…) impedía cerrar la temporada: «Continuar» pasaba días sin que pasara nada y nunca llegaba la
+// siguiente. Ahora se desatasca sola: los partidos atrasados se juegan y, si aun así no puede acabar, se da por terminada.
+
+// Fecha del último partido oficial programado (jugado o no)
+function lastFixtureDate(st) {
+  let last = ''
+  for (const f of st.fixtures) if (f.date && f.date > last && st.comps[f.comp]?.kind !== 'friendly') last = f.date
+  return last
+}
+// Partido sin jugar con un club que no existe: resultado administrativo (3-0 para el que sí está)
+function walkover(st, f) {
+  f.r = { hs: st.clubs[f.h] ? 3 : 0, as: st.clubs[f.a] ? 3 : 0, g: [], q: 1, wo: true }
+  safeStep('marcar partido', () => markPlayed(st, f))
+}
+// Día libre para los dos clubes de un partido a partir de una fecha (como mucho 30 días después)
+function freeDayFor(st, f, from) {
+  const busy = (id, d) => fixturesOfClub(st, id).some((x) => x !== f && x.date === d)
+  let d = from
+  for (let k = 0; k < 30; k++, d = addDays(d, 1)) if (!busy(f.h, d) && !busy(f.a, d)) return d
+  return from
+}
+// Partidos sin jugar con la fecha ya pasada (una ronda que se sorteó tarde, una partida antigua…): nunca se jugaban y,
+// si era el tuyo, «Continuar» no hacía nada. Se pasan a hoy (el tuyo, al primer día libre desde hoy, y lo juegas con
+// normalidad); los de un club que no existe, resultado administrativo
+function redateOverdue(st, { userFree = false } = {}) {
+  let n = 0, moved = false
+  for (const f of st.fixtures) {
+    if (f.r) continue
+    const comp = st.comps[f.comp]
+    if (!comp || comp.done) continue
+    if (!st.clubs[f.h] || !st.clubs[f.a]) { if (!f.date || f.date < st.date) { walkover(st, f); n++ } continue }
+    if (f.date && f.date >= st.date) continue
+    const mine = f.h === st.clubId || f.a === st.clubId
+    f.date = mine && userFree ? freeDayFor(st, f, st.date) : st.date
+    moved = true
+    n++
+  }
+  if (moved) st.fixtures = st.fixtures.slice() // los índices por fecha se rehacen
+  return n
+}
+export function unstickUserFixture(st) {
+  const f = nextUserFixture(st)
+  if (f && (!st.clubs[f.h] || !st.clubs[f.a])) walkover(st, f)
+  return redateOverdue(st, { userFree: true })
+}
+// Vacía (sin cambiar los objetos de sitio) los partidos, las competiciones y las estadísticas de la temporada que acaba
+function releaseOldSeason(st) {
+  dropFixtureIndex(st)
+  if (Array.isArray(st.fixtures)) st.fixtures.length = 0
+  for (const k of Object.keys(st.comps || {})) delete st.comps[k]
+  for (const k of Object.keys(st.pstats || {})) delete st.pstats[k]
+}
+export function rescueSeason(st) {
+  if (!st || st.seasonOver) return false
+  const allDone = () => st.compOrder.every((id) => !st.comps[id] || st.comps[id].done)
+  // ¿queda algún partido por jugar de hoy en adelante? Entonces la temporada sigue con normalidad
+  const hasFuture = () => st.fixtures.some((f) => !f.r && f.date >= st.date && st.comps[f.comp] && !st.comps[f.comp].done && st.comps[f.comp].kind !== 'friendly' && st.clubs[f.h] && st.clubs[f.a])
+  const userToday = () => { const uf = nextUserFixture(st); return !!(uf && uf.date <= st.date) }
+  // los partidos atrasados se juegan hoy (y lo que salga de ellos, en los días siguientes, con normalidad)
+  const playOverdue = () => {
+    for (let k = 0; k < 40 && !st.seasonOver; k++) {
+      const moved = redateOverdue(st)
+      if (userToday()) return // te toca jugar: tu partido lo juegas tú
+      if (!moved) return
+      simDay(st, st.date, { fast: true })
+    }
+  }
+  const settled = () => {
+    if (st.seasonOver || userToday()) return true
+    progressComps(st)
+    if (allDone()) { seasonEnd(st); return true }
+    return hasFuture()
+  }
+  // 1) partidos atrasados
+  playOverdue()
+  if (settled()) return true
+  // 2) fases que esperan a algo que ya no va a llegar: se sueltan
+  for (const id of st.compOrder) {
+    const c = st.comps[id]
+    if (!c || c.done) continue
+    if (c.waiting) c.waitFor = []
+    for (const sg of c.stages || []) if (sg.status === 'pending') sg.waitFor = null
+  }
+  playOverdue()
+  if (settled()) return true
+  // 3) lo que aun así no puede terminar se da por acabado tal cual
+  const left = st.compOrder.filter((id) => st.comps[id] && !st.comps[id].done)
+  if (left.length) reportIssue('temporada atascada', new Error(`se cierran ${left.join(', ')} el ${st.date}`))
+  for (const id of left) forceFinishComp(st, st.comps[id])
+  if (!st.seasonOver) seasonEnd(st)
+  return true
 }
 
 // Jugadores que necesitan actualización diaria (cansados o lesionados): no se recorre toda la base cada día
@@ -1068,10 +1195,20 @@ function markActive(st, p) {
   if (set) set.add(p)
 }
 export function advanceDay(st) {
-  simDay(st, st.date)
+  // (si algo de un día falla, el día pasa igual: la partida nunca se queda parada en una fecha)
+  safeStep('jugar el día', () => simDay(st, st.date))
   const prev = st.date
   st.date = addDays(st.date, 1)
   const day = Number(st.date.slice(8, 10)), month = Number(st.date.slice(5, 7))
+  safeStep('forma y lesiones', () => dailyFitness(st))
+  safeStep('moral', () => weeklyMorale(st))
+  if (day === 1) safeStep('cuentas del mes', () => { monthlyFinances(st, month); if ([1, 3, 6, 9, 11].includes(month)) refreshSquads(st) })
+  safeStep('mercado', () => dailyMarket(st, prev))
+  safeStep('ojeadores', () => dailyScouting(st))
+  if (day === 15) safeStep('progresión mensual', () => monthlyDevelopment(st))
+  if (month === 1 && day === 20) safeStep('instalaciones de la CPU', () => aiInvestFacilities(st, { maxPerClub: 1 }))
+}
+function dailyFitness(st) {
   const act = activeSet(st)
   for (const p of act) {
     if (st.players[p.id] !== p) { act.delete(p); continue }
@@ -1089,6 +1226,8 @@ export function advanceDay(st) {
     }
     if (p.fitness >= 100 && !p.injury) act.delete(p)
   }
+}
+function weeklyMorale(st) {
   // la moral vuelve poco a poco a su valor normal (una vez por semana, equivalente al 1 % diario)
   if (new Date(st.date + 'T12:00:00Z').getUTCDay() === 1) {
     const all = allPlayers(st)
@@ -1097,7 +1236,8 @@ export function advanceDay(st) {
       if (p.morale !== 70 && p.club) { const m = p.morale + (70 - p.morale) * 0.068; p.morale = Math.abs(m - 70) < 0.5 ? 70 : m }
     }
   }
-  if (day === 1) { monthlyFinances(st, month); if ([1, 3, 6, 9, 11].includes(month)) refreshSquads(st) }
+}
+function dailyMarket(st, prev) {
   const wPrev = windowAt(prev), wNow = windowAt(st.date)
   if (!wPrev && wNow) {
     pushInbox(st, { from: 'Dirección deportiva', kind: 'transfer', subject: `Se abre el ${wNow.label.toLowerCase()}`, body: `El mercado permanecerá abierto hasta el ${fmtDateLong(wNow.to)}.`, link: { page: 'fichajes' } })
@@ -1111,10 +1251,12 @@ export function advanceDay(st) {
     st.offersIn = st.offersIn.filter((o) => o.status !== 'pending')
   }
   if (wNow) {
-    aiOffersForUser(st)
-    aiTransfers(st)
+    safeStep('ofertas de la CPU', () => aiOffersForUser(st))
+    safeStep('fichajes de la CPU', () => aiTransfers(st))
   }
-  for (const sc of st.scouting) {
+}
+function dailyScouting(st) {
+  for (const sc of st.scouting || []) {
     if (!sc.done && st.date >= sc.until) {
       sc.done = true
       const p = st.players[sc.pid]
@@ -1124,10 +1266,8 @@ export function advanceDay(st) {
       }
     }
   }
-  st.scouting = st.scouting.filter((s) => !s.done || daysBetween(s.until, st.date) < 30)
-  for (const [k, t] of Object.entries(st.talks)) if ((t.blockedUntil && st.date >= t.blockedUntil) || (t.until && st.date > t.until)) delete st.talks[k]
-  if (day === 15) monthlyDevelopment(st)
-  if (month === 1 && day === 20) aiInvestFacilities(st, { maxPerClub: 1 })
+  st.scouting = (st.scouting || []).filter((s) => !s.done || daysBetween(s.until, st.date) < 30)
+  for (const [k, t] of Object.entries(st.talks || {})) if ((t.blockedUntil && st.date >= t.blockedUntil) || (t.until && st.date > t.until)) delete st.talks[k]
 }
 
 function monthlyFinances(st, month) {
@@ -1816,15 +1956,26 @@ function seasonEnd(st) {
   if (st.seasonOver) return
   st.seasonOver = true
   if (st.fast) return
+  // cada parte del cierre por separado: si una falla (una partida antigua con algún dato raro…), las demás se hacen igual y
+  // siempre se puede pasar a la temporada siguiente
+  st.pendingMoves = null
   const label = seasonLabel(st.seasonYear)
+  st.honours = st.honours || {}
   // palmarés de todas las competiciones
   for (const id of st.compOrder) {
     const comp = st.comps[id]
-    if (comp.champion == null && !comp.groupChampions?.length) continue
-    const top = compLeaders(st, id, 'goals', 1)[0]
-    const h = st.honours[id] || (st.honours[id] = [])
-    h.push({ season: label, champion: comp.champion, champions: comp.champions?.filter((x) => x != null), top: top ? { pid: top.p.id, name: top.p.name, club: top.p.club, n: top.g } : null })
+    if (!comp || (comp.champion == null && !comp.groupChampions?.length)) continue
+    safeStep(`palmarés ${id}`, () => {
+      const top = compLeaders(st, id, 'goals', 1)[0]
+      const h = st.honours[id] || (st.honours[id] = [])
+      h.push({ season: label, champion: comp.champion, champions: comp.champions?.filter((x) => x != null), top: top ? { pid: top.p.id, name: top.p.name, club: top.p.club, n: top.g } : null })
+    })
   }
+  safeStep('premios individuales', () => seasonAwards(st, label))
+  safeStep('resumen de la temporada', () => seasonSummary(st, label))
+}
+// Balón de Oro, Bota de Oro y Guante de Oro de la temporada que acaba
+function seasonAwards(st, label) {
   // premios individuales: Balón de Oro, Bota de Oro y Guante de Oro (los títulos de selecciones suman en el Balón de Oro)
   const NT_BONUS = { WC: 20, EURO: 12, CA: 12, AFCON: 6, ASIAN: 6, GOLD: 6, UNL: 5 }
   const nationalChamps = {}
@@ -1844,32 +1995,52 @@ function seasonEnd(st) {
   }
   const mine = [['Balón de Oro', aw.bdo[0]], ['Bota de Oro', aw.bota], ['Guante de Oro', aw.guante]].filter(([, w]) => w && w.club === st.clubId)
   if (mine.length) pushInbox(st, { from: 'Presidencia', kind: 'board', subject: '¡Premio para un jugador nuestro!', body: mine.map(([k, w]) => `${w.name} gana el ${k} ${label}.`).join('\n'), link: { page: 'player', pid: mine[0][1].pid } })
+}
+// Partidas que se quedaron a medias al cerrar la temporada (con versiones anteriores, un fallo en el cierre dejaba la
+// temporada terminada pero sin resumen, sin ascensos ni ofertas de trabajo): el cierre se completa al cargarlas
+export function repairSeasonEnd(st) {
+  if (!st?.seasonOver || st.fast) return false
+  const label = seasonLabel(st.seasonYear)
+  const last = st.history?.[st.history.length - 1]
+  if (last?.season === label) return false
+  // (los premios en dinero, si ya se habían cobrado, no se vuelven a cobrar)
+  const paid = (st.inbox || []).some((m) => m.kind === 'finance' && /^Premios de la temporada/.test(m.subject || '') && m.date === st.date)
+  safeStep('completar el cierre de la temporada', () => seasonSummary(st, label, { paid }))
+  return true
+}
+// Resumen de tu temporada, premios en dinero, ascensos y descensos, ofertas de trabajo y noticias del cierre
+function seasonSummary(st, label, { paid = false } = {}) {
   const c = userClub(st)
   const lc = st.comps[c.league]
-  const table = clubTable(st, c.id)
-  const row = table.find((r) => r.id === c.id) || { pos: table.length, pts: 0 }
-  const obj = objectiveInfo(st, c.id)
-  const prizes = payPrizes(st)
-  const moves = computeMoves(st)
-  st.pendingMoves = moves
-  const myMove = moves.find((m) => m.club === c.id)
-  const effPos = objectivePos(st, c.id, row.pos, obj.key)
+  const table = safeStep('tabla final', () => clubTable(st, c.id), [])
+  const row = table.find((r) => r.id === c.id) || { pos: table.length || 1, pts: 0 }
+  const obj = safeStep('objetivo', () => objectiveInfo(st, c.id), () => ({ key: 'mid', target: 99, label: 'Temporada tranquila', short: 'Tranquila' }))
+  const prizes = paid ? { total: 0, lines: [] } : safeStep('premios en dinero', () => payPrizes(st), null)
+  const moves = safeStep('ascensos y descensos', () => computeMoves(st), null)
+  st.pendingMoves = moves // (si no se han podido calcular, se vuelve a intentar al empezar la temporada siguiente)
+  const myMove = (moves || []).find((m) => m.club === c.id)
+  const effPos = safeStep('puesto del objetivo', () => objectivePos(st, c.id, row.pos, obj.key), row.pos)
   const met = effPos <= obj.target || (obj.key === 'promotion' && myMove?.kind === 'up')
-  const top = compLeaders(st, c.league, 'goals', 1)[0]
-  const zam = leaders(st, 'zamora', 1)[0]
-  const best = leaders(st, 'rating', 1)[0]
-  const titles = st.compOrder.filter((id) => st.comps[id].kind !== 'po' && (st.comps[id].champion === c.id || (st.comps[id].champions || []).includes(c.id))).map((id) => st.comps[id].name)
+  const top = safeStep('pichichi', () => compLeaders(st, c.league, 'goals', 1)[0], null)
+  const zam = safeStep('zamora', () => leaders(st, 'zamora', 1)[0], null)
+  const best = safeStep('mejor jugador', () => leaders(st, 'rating', 1)[0], null)
+  const titles = st.compOrder.filter((id) => st.comps[id] && st.comps[id].kind !== 'po' && (st.comps[id].champion === c.id || (st.comps[id].champions || []).includes(c.id))).map((id) => st.comps[id].name)
   const summary = {
-    season: label, league: c.league, champion: lc.champion ?? table[0]?.id, pos: row.pos, pts: row.pts, objective: c.objective, objLabel: obj.label, met,
+    season: label, league: c.league, champion: lc?.champion ?? table[0]?.id ?? null, pos: row.pos, pts: row.pts, objective: c.objective, objLabel: obj.label, met,
     pichichi: top ? { pid: top.p.id, name: top.p.name, club: top.p.club, n: top.g } : null,
-    zamora: zam ? { pid: zam.id, name: zam.name, club: zam.club, ratio: zam.stats.ga / zam.stats.apps } : null,
-    mvp: best ? { pid: best.id, name: best.name, club: best.club, r: avgRating(best) } : null,
+    zamora: zam ? { pid: zam.id, name: zam.name, club: zam.club, ratio: zam.stats.ga / Math.max(1, zam.stats.apps) } : null,
+    mvp: best ? { pid: best.id, name: best.name, club: best.club, r: safeStep('nota media', () => avgRating(best), 0) } : null,
     table: table.map((r) => ({ id: r.id, pts: r.pts, pos: r.pos })),
-    record: { ...st.record }, move: myMove ? myMove.kind : null, titles, club: c.id, prizes,
+    record: { ...(st.record || {}) }, move: myMove ? myMove.kind : null, titles, club: c.id, prizes,
   }
+  st.history = st.history || []
   st.history.push(summary)
-  st.jobOffers = makeJobOffers(st, summary)
+  st.jobOffers = safeStep('ofertas de trabajo', () => makeJobOffers(st, summary), [])
   st.nextClub = null
+  if (!lc || !moves) return
+  safeStep('noticias del cierre', () => seasonEndNews(st, c, lc, moves, myMove, summary, row, obj, met, titles, effPos))
+}
+function seasonEndNews(st, c, lc, moves, myMove, summary, row, obj, met, titles, effPos) {
   const gIdx = isGroupLeague(st, c.league) ? groupIndexOf(st, lc, c.id) : -1
   const grp = gIdx >= 0 ? lc.stages.find((s) => s.type === 'rr').groups[gIdx] : null
   if (grp) {
@@ -2358,42 +2529,73 @@ function exodusDay(st) {
 }
 
 // Nueva temporada: ascensos y descensos, plazas continentales por coeficiente, desarrollo, contratos…
+// Pasar a la temporada siguiente. TIENE que funcionar siempre (temporadas infinitas): cada paso va por separado y, si
+// alguno falla con una partida concreta (datos antiguos, un caso raro…), se salta ese paso y se sigue con los demás.
 export function startNextSeason(st) {
-  const moves = st.pendingMoves || computeMoves(st)
-  const entrants = computeEntrants(st)
+  // (solo con la temporada terminada: un doble toque en el botón no puede saltarse una temporada entera)
+  if (!st?.seasonOver) return false
+  const validMoves = (m) => Array.isArray(m) && m.every((x) => x && st.clubs[x.club])
+  let moves = safeStep('ascensos y descensos', () => (validMoves(st.pendingMoves) ? st.pendingMoves : computeMoves(st)), null)
+  if (!validMoves(moves)) moves = safeStep('ascensos y descensos (otra vez)', () => computeMoves(st), [])
+  if (!validMoves(moves)) moves = []
+  // (coeficientes rotos: se arreglan antes de calcular los clasificados, que dependen de ellos)
+  safeStep('revisar coeficientes', () => { if (repairCoefficients(st)) reportIssue('coeficientes', new Error('había coeficientes rotos: se han rehecho')) })
+  const entrants = safeStep('clasificados para las competiciones continentales', () => computeEntrants(st), null)
   // antes de rehacer las competiciones: campeones de liga, copa y continentales y clasificaciones de selecciones
-  const snapshotPrev = seasonSnapshot(st)
-  saveNationalState(st)
+  const snapshotPrev = safeStep('campeones de la temporada', () => seasonSnapshot(st), null)
+  safeStep('selecciones', () => saveNationalState(st))
   // coeficientes: se archiva la temporada que acaba
-  for (const code of Object.keys(st.coefHist)) {
-    st.coefHist[code].push(coefCurrent(st, code))
-    if (st.coefHist[code].length > 5) st.coefHist[code].shift()
-  }
-  st.clubCoefHist = st.clubCoefHist || {}
-  for (const id of Object.keys(st.clubCoefHist)) st.clubCoefHist[id] *= 0.8
-  for (const [id, v] of Object.entries(st.clubCoef || {})) st.clubCoefHist[id] = (st.clubCoefHist[id] || 0) + v
+  safeStep('coeficientes', () => {
+    st.coefHist = st.coefHist || {}
+    for (const code of Object.keys(st.coefHist)) {
+      if (!Array.isArray(st.coefHist[code])) st.coefHist[code] = []
+      st.coefHist[code].push(coefCurrent(st, code))
+      if (st.coefHist[code].length > 5) st.coefHist[code].shift()
+    }
+    st.clubCoefHist = st.clubCoefHist || {}
+    for (const id of Object.keys(st.clubCoefHist)) st.clubCoefHist[id] *= 0.8
+    for (const [id, v] of Object.entries(st.clubCoef || {})) st.clubCoefHist[id] = (st.clubCoefHist[id] || 0) + v
+  })
   // economía de los clubes que cambian de categoría
   const avgWage = {}
-  for (const L of LEAGUES) {
-    const ids = Object.values(st.clubs).filter((c) => c.league === L.id)
-    avgWage[L.id] = ids.reduce((a, c) => a + (c.wageBill || 0), 0) / Math.max(1, ids.length)
-  }
-  applyMoves(st, moves)
-  st.exodus = relegationExodus(st, moves)
-  for (const h of relegationPenalty(st, moves)) {
+  safeStep('sueldos medios', () => {
+    for (const L of LEAGUES) {
+      const ids = Object.values(st.clubs).filter((c) => c.league === L.id)
+      avgWage[L.id] = ids.reduce((a, c) => a + (c.wageBill || 0), 0) / Math.max(1, ids.length)
+    }
+  })
+  safeStep('aplicar ascensos y descensos', () => applyMoves(st, moves))
+  st.exodus = safeStep('salidas de los descendidos', () => relegationExodus(st, moves), null)
+  safeStep('instalaciones tras el descenso', () => { for (const h of relegationPenalty(st, moves)) {
     if (h.club === st.clubId) pushInbox(st, { from: 'Dirección deportiva', kind: 'board', subject: 'Las instalaciones pierden estrellas', body: `Con el descenso, las instalaciones pierden ${3} estrellas: ${FAC_LABEL.train.toLowerCase()} pasa de ${h.before.train} a ${h.after.train} y ${FAC_LABEL.youth.toLowerCase()} de ${h.before.youth} a ${h.after.youth}. Puedes volver a mejorarlas en «Instalaciones».`, link: { page: 'instalaciones' } })
-  }
+  } })
   for (const m of moves) {
-    const c = st.clubs[m.club]
-    const f = Math.pow((avgWage[m.to] || 1) / Math.max(1, avgWage[m.from] || 1), 0.6)
-    c.tv = roundMoney(tvIncome(st, c.id) * f)
-    c.comm = roundMoney(commercialIncome(st, c.id) * Math.pow(f, 0.5))
-    c.wageBudget = roundMoney(c.wageBudget * Math.pow(f, 0.5))
+    safeStep('economía de un club que cambia de categoría', () => {
+      const c = st.clubs[m.club]
+      if (!c) return
+      const f = Math.pow((avgWage[m.to] || 1) / Math.max(1, avgWage[m.from] || 1), 0.6)
+      c.tv = roundMoney(tvIncome(st, c.id) * f)
+      c.comm = roundMoney(commercialIncome(st, c.id) * Math.pow(f, 0.5))
+      c.wageBudget = roundMoney((c.wageBudget || 0) * Math.pow(f, 0.5))
+    })
   }
   st.pendingMoves = null
-  // cambio de club: el nuevo empieza con su presupuesto normal (lo que no gastaste se queda en el club que dejas)
+  // cambio de club: el nuevo empieza con su presupuesto normal (lo que no gastaste se queda en el club que dejas). Si el
+  // elegido se ha quedado sin liga, sigues en el tuyo
+  if (st.nextClub && !st.clubs[st.nextClub]?.league) st.nextClub = null
   const newJob = st.nextClub && st.clubs[st.nextClub] && st.nextClub !== st.clubId ? st.nextClub : null
-  if (st.nextClub && st.clubs[st.nextClub]) switchUserClub(st, st.nextClub)
+  if (newJob) {
+    const old = st.clubId
+    safeStep('cambio de club', () => switchUserClub(st, newJob), () => { st.clubId = old })
+  }
+  // tu club tiene que tener liga (nunca debería quedarse sin ella; si pasa, vuelve a la categoría de la que venía)
+  safeStep('liga de tu club', () => {
+    const uc = st.clubs[st.clubId]
+    if (uc && !uc.league) {
+      const back = uc.dormant || (moves.find((m) => m.club === uc.id) || {}).from
+      if (back && LEAGUE_BY_ID[back]) { uc.league = back; uc.tier = LEAGUE_BY_ID[back].tier; delete uc.dormant }
+    }
+  })
   st.jobOffers = null; st.nextClub = null
   st.seasonYear += 1
   const y = st.seasonYear
@@ -2404,10 +2606,14 @@ export function startNextSeason(st) {
   if (!st.popTarget) st.popTarget = popBefore
   // no se retira nadie con un traspaso ya cerrado pendiente de ejecutarse
   const busy = new Set((st.pending || []).map((t) => t.pid))
+  let badPlayers = 0
   for (const p of Object.values(st.players)) {
+    try {
     p.age = ageAt(p.birth, st.date)
     const wasFree = !p.club
-    const mins = p.stats.mins
+    if (!p.stats) p.stats = blankStats()
+    if (!Array.isArray(p.pot)) p.pot = [p.ovr, p.ovr]
+    const mins = p.stats.mins || 0
     if (p.age <= 23) {
       const g = Math.round(Math.max(0, p.pot[1] - p.ovr) * (0.25 + Math.min(0.35, mins / 6000)) * (p.club ? trainSeason(st, p.club) : 0.85) + (rand() - 0.3) * 2)
       p.ovr = clamp(p.ovr + Math.max(0, g), 35, p.pot[1])
@@ -2427,17 +2633,22 @@ export function startNextSeason(st) {
       else setClub(st, p, 0)
     }
     if (!busy.has(p.id) && chance(retireChance(p, wasFree))) removed.push(p.id)
+    } catch (e) { if (!badPlayers++) reportIssue(`jugador ${p?.id}`, e) }
   }
   // cada retirado de un club de la CPU deja su hueco a un juvenil de su misma demarcación
   const retiredPos = new Map()
   for (const id of removed) {
     const p = st.players[id]
+    if (!p) continue
+    try {
     if (p.club === st.clubId) pushInbox(st, { from: 'Secretaría técnica', kind: 'contract', subject: `${p.name} se retira`, body: `${p.name} cuelga las botas a los ${p.age} años.` })
     else if (p.club && st.clubs[p.club]?.league) { const a = retiredPos.get(p.club) || []; a.push(p.pos); retiredPos.set(p.club, a) }
     if (p.ovr >= 84 && p.club !== st.clubId) pushNews(st, { kind: 'board', title: `${p.name} se retira`, body: `${p.name} cuelga las botas a los ${p.age} años${p.club && st.clubs[p.club] ? ` en el ${st.clubs[p.club].name}` : ''}.`, clubs: p.club ? [p.club] : [] })
-    removePlayer(st, id)
+    } catch (e) { reportIssue('retirada', e) }
+    safeStep('retirada', () => removePlayer(st, id))
   }
   // agentes libres a clubes con plantilla corta
+  safeStep('agentes libres', () => {
   const free = Object.values(st.players).filter((p) => p.club === 0).sort((a, b) => b.ovr - a.ovr)
   const aiClubs = Object.values(st.clubs).filter((c) => c.id !== st.clubId && c.league)
   const rv = new Map(aiClubs.map((c) => [c.id, ratingValue(st, c.id)]))
@@ -2455,11 +2666,15 @@ export function startNextSeason(st) {
     const c = pick(cands)
     setClub(st, p, c.id); p.contract = y + randInt(1, 3); p.wage = roundMoney(p.wage * 0.9); p.joined = st.date
   }
+  })
   // la bolsa de agentes libres no crece sin fin: los que sobran (los de menos nivel) dejan el fútbol profesional
   const FA_CAP = 2000
-  const pool = Object.values(st.players).filter((p) => !p.club && !busy.has(p.id)).sort((a, b) => b.ovr - a.ovr || a.age - b.age)
-  for (let i = FA_CAP; i < pool.length; i++) removePlayer(st, pool[i].id)
-  pool.length = Math.min(pool.length, FA_CAP)
+  const pool = safeStep('bolsa de agentes libres', () => {
+    const list = Object.values(st.players).filter((p) => !p.club && !busy.has(p.id)).sort((a, b) => b.ovr - a.ovr || a.age - b.age)
+    for (let i = FA_CAP; i < list.length; i++) removePlayer(st, list[i].id)
+    list.length = Math.min(list.length, FA_CAP)
+    return list
+  }, [])
   // un club corto de plantilla prefiere a un agente libre de su nivel antes que subir a un juvenil
   const freeFor = (c) => {
     const r = ratingValue(st, c.id)
@@ -2478,13 +2693,14 @@ export function startNextSeason(st) {
   // canteras de todo el mundo cada verano. Primero el relevo de los retirados (misma demarcación), luego los clubes que
   // no llegan a 22 y, por último, las promesas del año hasta mantener estable la población mundial (con un mínimo
   // anual para que siempre haya juventud). De vez en cuando sale una joya, también en un club modesto.
-  const pools = namePools(st)
-  const ctx = youthContext(st, pools)
+  const pools = safeStep('nombres de los juveniles', () => namePools(st), null)
+  const ctx = pools ? safeStep('juveniles', () => youthContext(st, pools), null) : null
   st.youthSeq = st.youthSeq || 0
-  ageAcademy(st)
+  safeStep('cantera: edad', () => ageAcademy(st))
   const target = st.popTarget
   const intake = clamp(target - Object.keys(st.players).length, Math.round(target * 0.03), Math.round(target * 0.07))
   const born = []
+  const canYouth = !!(pools && ctx)
   const newgen = (c, pos) => {
     st.youthSeq++
     const yp = makeYouth(st, c, pos, pools, st.youthSeq, { ctx })
@@ -2494,12 +2710,15 @@ export function startNextSeason(st) {
     born.push(yp)
     return yp
   }
-  for (const [cid, list] of retiredPos) {
-    const c = st.clubs[cid]
-    for (const pos of list) if (squadSize(st, cid) < 28) newgen(c, pos)
+  if (canYouth) {
+    for (const [cid, list] of retiredPos) {
+      const c = st.clubs[cid]
+      if (c) safeStep('relevo de los retirados', () => { for (const pos of list) if (squadSize(st, cid) < 28) newgen(c, pos) })
+    }
   }
   for (const c of Object.values(st.clubs)) {
     if (!c.league && !c.guest) continue
+    try {
     let sq = squadOf(st, c.id)
     let guard = 0
     const minSq = c.id === st.clubId ? MIN_SQUAD : 22
@@ -2517,14 +2736,16 @@ export function startNextSeason(st) {
         sq = squadOf(st, c.id)
         continue
       }
+      if (!canYouth) break
       const yp = newgen(c, posNeed(sq))
       sq = squadOf(st, c.id)
       if (c.id === st.clubId) pushInbox(st, { from: 'Cantera', kind: 'scout', subject: `${yp.name} sube al primer equipo`, body: `${yp.name} (${yp.age} años, ${yp.pos}) se incorpora a la primera plantilla. Media ${yp.ovr}, potencial ${yp.pot[0]}-${yp.pot[1]}.`, link: { page: 'player', pid: yp.id } })
     }
+    } catch (e) { reportIssue(`plantilla ${c.id}`, e) }
   }
   // promesas del año en los clubes de la CPU (las de tu club llegan a tu cantera, en «Instalaciones»)
   const want = intake - born.length
-  if (want > 0) {
+  if (want > 0 && canYouth) safeStep('promesas del año', () => {
     const elig = Object.values(st.clubs).filter((c) => c.league && c.id !== st.clubId && squadSize(st, c.id) < 27)
     const per = new Map()
     const cum = []
@@ -2541,15 +2762,16 @@ export function startNextSeason(st) {
       newgen(c, posNeed(squadOf(st, c.id), true))
       k++
     }
-  }
-  newTalentNews(st, born)
+  })
+  safeStep('noticias de talentos', () => newTalentNews(st, born))
   // finanzas: la directiva aporta dinero nuevo cada temporada (según el nivel del club, sus ingresos de televisión y, en
   // el tuyo, si cumpliste el objetivo). Lo que no gastas se queda en tu presupuesto. Los clubes de la CPU empiezan de
   // cero cada verano con lo que les da su directiva más los premios que ganaron la temporada pasada.
-  const last = st.history[st.history.length - 1]
+  const last = (st.history || [])[(st.history || []).length - 1]
   let board = 0
   for (const c of Object.values(st.clubs)) {
     if (!c.league && !c.guest) { if (c.prize) delete c.prize; continue }
+    try {
     const base = CLUB_BY_ID[c.id]?.budget || c.budget || 1e6
     const tv0 = TV_INCOME[c.id] ?? roundMoney((CLUB_BY_ID[c.id]?.wageBill || 1e6) * 1.1)
     const tvF = clamp(tvIncome(st, c.id) / Math.max(1, tv0), 0.35, 2.5)
@@ -2567,23 +2789,30 @@ export function startNextSeason(st) {
     }
     if (c.prize != null) delete c.prize
     const wb = wageBill(st, c.id)
-    c.wageBudget = roundMoney(Math.max(c.wageBudget, wb + Math.max(3e5, wb * 0.15)))
+    c.wageBudget = roundMoney(Math.max(c.wageBudget || 0, wb + Math.max(3e5, wb * 0.15)))
+    } catch (e) { reportIssue(`presupuesto ${c.id}`, e) }
   }
-  aiInvestFacilities(st)
-  ensureAcademy(st, { pools, ctx })
+  safeStep('instalaciones de la CPU', () => aiInvestFacilities(st))
+  safeStep('cantera', () => ensureAcademy(st, pools && ctx ? { pools, ctx } : null))
+  // la temporada que acaba ya no hace falta: se suelta antes de montar la nueva. La pantalla aún apunta a ella hasta que
+  // termina el cambio y, en los móviles con poca memoria, tener las dos temporadas a la vez podía cerrar la página a mitad
+  safeStep('soltar la temporada vieja', () => releaseOldSeason(st))
   // temporada nueva
   st.pstats = {}
   st.seasonOver = false
   st.record = { w: 0, d: 0, l: 0 }
   // los acuerdos cerrados con el mercado cerrado (fichajes y ventas) siguen en pie: se ejecutan el día que abre la ventana
   st.offersIn = []; st.talks = {}
+  // (buildSeason monta cada competición por separado: una que falle no deja a nadie sin temporada)
   buildSeason(st, y, { entrants, start: st.date, prev: snapshotPrev })
-  if (windowAt(st.date) && st.pending?.length) executePending(st)
-  assignObjectives(st)
+  if (windowAt(st.date) && st.pending?.length) safeStep('traspasos pendientes', () => executePending(st))
+  safeStep('objetivos', () => assignObjectives(st))
   const uc = userClub(st)
-  uc.lineup = autoLineup(st, uc.id, uc.lineup?.formation || uc.formation)
+  safeStep('alineación', () => { uc.lineup = autoLineup(st, uc.id, uc.lineup?.formation || uc.formation) })
+  safeStep('mensajes de la temporada nueva', () => {
   const obj = objectiveInfo(st, uc.id)
   const conts = Object.values(st.comps).filter((x) => x.kind === 'cont' && compHasClub(st, x, uc.id)).map((x) => x.name)
   preseasonMessage(st)
   pushInbox(st, { from: 'Presidencia', kind: 'board', subject: `Temporada ${seasonLabel(y)}`, body: `Arranca una nueva temporada en ${LEAGUE_BY_ID[uc.league].name}. Objetivo: ${obj.label.toLowerCase()}. Presupuesto de fichajes: ${money(uc.transferBudget)}${board > 0 ? ` (la directiva aporta ${money(board)} nuevos; lo que no gastaste la temporada pasada sigue en el presupuesto)` : ''}.${conts.length ? `\n\nAdemás disputaremos: ${conts.join(', ')}.` : ''}` })
+  })
 }

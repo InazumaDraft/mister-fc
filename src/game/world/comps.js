@@ -33,6 +33,8 @@ function index(st) {
   }
   return ix
 }
+// Suelta el índice de los partidos actuales (al cambiar de temporada, para que la vieja no siga ocupando memoria)
+export function dropFixtureIndex(st) { if (st?.fixtures) idxCache.delete(st.fixtures) }
 export const fxById = (st, id) => index(st).byId.get(id)
 export const fixturesOfComp = (st, compId) => index(st).byComp.get(compId) || []
 export const fixturesOnDate = (st, date) => index(st).byDate.get(date) || []
@@ -69,9 +71,26 @@ export function roundRobin(ids, cycles = 1, doShuffle = true) {
 export const rrRounds = (n, cycles) => (n % 2 ? n : n - 1) * cycles
 
 // ───────────── Creación de partidos ─────────────
+const dayAfter = (d) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10) }
+// (cuántos partidos se habrían quedado con una fecha pasada: para las pruebas)
+export const fxGuard = { n: 0, ex: [] }
+// Primer día en que se puede jugar un partido que se crea ahora: hoy o, si se está jugando el día (simDay), mañana
+export function firstPlayableDate(st) {
+  return st.simDate ? dayAfter(st.simDate) : st.date
+}
 export function addFixture(st, comp, sIdx, f) {
   st.fxSeq = (st.fxSeq || 0) + 1
   const fx = { id: st.fxSeq, comp: comp.id, stage: sIdx, r: null, ...f }
+  // nunca con una fecha que ya ha pasado (una ronda que se sortea más tarde de lo previsto): ese partido no se jugaría
+  // nunca y la competición —y con ella la temporada— no terminaría jamás
+  if (fx.date && st.date) {
+    const min = firstPlayableDate(st)
+    if (fx.date < min) {
+      fxGuard.n++
+      if (fxGuard.ex.length < 20) fxGuard.ex.push(`${comp.id} ${fx.date}→${min}`)
+      fx.date = min
+    }
+  }
   st.fixtures.push(fx)
   const stage = comp.stages[sIdx]
   stage.left = (stage.left || 0) + 1
@@ -193,7 +212,10 @@ export function makeTie(st, comp, sIdx, r, t, a, b) {
   const isFinal = r === stage.rounds.length - 1
   if (R.legs === 2) {
     const f1 = addFixture(st, comp, sIdx, { round: r, tie: tie.id, leg: 1, date: R.dates[0], h: b, a })
-    const f2 = addFixture(st, comp, sIdx, { round: r, tie: tie.id, leg: 2, date: R.dates[1], h: a, a: b, ko: isFinal && rule === 'seed' && comp.country !== 'ITA' ? 'pens' : rule, prev: f1.id })
+    // (si la ida se ha tenido que retrasar, la vuelta va al menos tres días después)
+    let d2 = R.dates[1]
+    if (f1.date && (!d2 || d2 <= f1.date)) { d2 = f1.date; for (let k = 0; k < 3; k++) d2 = dayAfter(d2) }
+    const f2 = addFixture(st, comp, sIdx, { round: r, tie: tie.id, leg: 2, date: d2, h: a, a: b, ko: isFinal && rule === 'seed' && comp.country !== 'ITA' ? 'pens' : rule, prev: f1.id })
     tie.fx = [f1.id, f2.id]
   } else {
     // sedes neutrales: la final (si así se juega) o toda la competición (supercopas fuera de casa, Intercontinental…)
