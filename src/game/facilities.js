@@ -8,6 +8,7 @@
 import { LEAGUE_BY_ID } from './world/data'
 import { ratingValue, squadSize } from './world/squads'
 import { rand } from './utils'
+import { ATHLETIC } from './policy'
 
 export const FAC_MAX = 10
 export const FAC_KEYS = ['train', 'youth']
@@ -43,10 +44,13 @@ export function defaultFacilities(st, club) {
   const base = (r - 52) / 3.4 + (tier === 1 ? 0.5 : tier === 2 ? 0 : tier === 3 ? -0.5 : -1)
   const h = hash(club.id)
   const jt = ((h % 3) - 1) * 0.6, jy = (((h >> 3) % 3) - 1) * 0.6 // algo de variedad entre clubes parecidos
-  return {
+  const out = {
     train: clamp(Math.round(base + jt), 1, FAC_MAX),
     youth: clamp(Math.round(base + jy + academyBonus(club)), 1, FAC_MAX),
   }
+  // Athletic Club: Lezama, una de las mejores canteras del mundo (vive de ella: solo ficha españoles)
+  if (club.id === 621) { out.youth = FAC_MAX; out.train = Math.max(out.train, 9) }
+  return out
 }
 
 // Pone las estrellas a los clubes que aún no las tienen (partidas nuevas y guardadas de antes)
@@ -93,7 +97,9 @@ export function relegationPenalty(st, moves) {
 }
 
 // La IA invierte cuando le sobra dinero y no necesita fichar: deja siempre margen para el mercado (el triple del coste)
-// y no toca las instalaciones si su plantilla está corta o por debajo del nivel de su liga.
+// y no toca las instalaciones si su plantilla está corta o por debajo del nivel de su liga. El Athletic Club (como en
+// la vida real) gasta sobre todo en cantera y entrenamiento: invierte siempre que puede, más mejoras de golpe y con
+// poco margen para fichajes (solo ficha españoles: policy.js).
 export function aiInvestFacilities(st, { maxPerClub = 2 } = {}) {
   const byLeague = new Map()
   for (const c of Object.values(st.clubs)) {
@@ -106,20 +112,38 @@ export function aiInvestFacilities(st, { maxPerClub = 2 } = {}) {
     const avg = clubs.reduce((a, c) => a + ratingValue(st, c.id), 0) / clubs.length
     for (const c of clubs) {
       if (c.id === st.clubId || !c.fac) continue
+      const focus = ATHLETIC.has(c.id)
       const needSignings = squadSize(st, c.id) < 20 || ratingValue(st, c.id) < avg - 2.5
-      if (needSignings && rand() < 0.85) continue
-      for (let k = 0; k < maxPerClub; k++) {
-        // primero la más baja; a igualdad, al azar
-        const key = c.fac.train === c.fac.youth ? (rand() < 0.5 ? 'train' : 'youth') : c.fac.train < c.fac.youth ? 'train' : 'youth'
+      if (needSignings && !focus && rand() < 0.85) continue
+      for (let k = 0; k < (focus ? Math.max(3, maxPerClub) : maxPerClub); k++) {
+        // primero la más baja; a igualdad, al azar (el Athletic, a igualdad, la cantera)
+        const key = c.fac.train === c.fac.youth ? (focus || rand() < 0.5 ? 'youth' : 'train') : c.fac.train < c.fac.youth ? 'train' : 'youth'
         const cur = c.fac[key]
         if (cur >= FAC_MAX) break
         const cost = upgradeCost(cur)
-        if ((c.transferBudget || 0) < cost * 3) break
+        if ((c.transferBudget || 0) < cost * (focus ? 1.2 : 3)) break
         c.transferBudget -= cost
         c.fac[key] = cur + 1
         n++
       }
     }
+  }
+  return n
+}
+
+// Athletic Club: antes de fichar, mejora cantera y entrenamiento siempre que le llegue el dinero (con un pequeño margen)
+export function focusInvest(st, clubId) {
+  const c = st.clubs[clubId]
+  if (!c?.fac || clubId === st.clubId) return 0
+  let n = 0
+  for (let k = 0; k < 4; k++) {
+    const key = c.fac.youth < FAC_MAX && c.fac.youth <= c.fac.train ? 'youth' : c.fac.train < FAC_MAX ? 'train' : c.fac.youth < FAC_MAX ? 'youth' : null
+    if (!key) break
+    const cost = upgradeCost(c.fac[key])
+    if ((c.transferBudget || 0) < cost * 1.2) break
+    c.transferBudget -= cost
+    c.fac[key] += 1
+    n++
   }
   return n
 }

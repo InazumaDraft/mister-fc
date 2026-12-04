@@ -48,6 +48,7 @@ que no cambia nunca. El repositorio tiene dos ramas:
       con 4 reintentos y un aviso con «Recargar» si no hay conexión. Su dirección lleva la huella del contenido
       (`data/world.bin?v=<huella>`, la pone `scripts/inject_data.mjs`): solo se vuelven a descargar cuando cambian, no
       con cada versión del juego;
+    - `data/logos.json` (2 MB): los logos de las competiciones (`src/data/world/comp_logos.json`), igual que los datos;
     - `version.json`;
     - `sw.js` (copiado de `web/sw.js`): el service worker para jugar sin conexión (ver «Jugar sin conexión»);
     - el manifiesto con los iconos (se puede añadir a la pantalla de inicio del móvil como una app);
@@ -366,6 +367,58 @@ también el grupo.
   por ventana. Además de los que dan el salto a un club mayor, los grandes venden a los que les sobran a clubes más
   modestos y los agentes libres encuentran equipo; cuanto más caro, más difícil que se cierre (una docena de traspasos
   de más de 60 M por verano). La partida guarda las últimas 25.000 operaciones.
+- **Fichajes de la IA según el club y la categoría** (4 dic; `src/game/policy.js`):
+  - **Athletic Club** (y su filial): **solo ficha jugadores españoles** (también agentes libres; en la vida real, de
+    Euskadi y Navarra). Sus canteranos son siempre españoles. Ficha poco: como mucho 2 jugadores en verano y 1 en
+    invierno, y se le elige comprador la mitad de veces que a otro club con su dinero. Ningún club de fuera lo compra
+    cuando vendes (ni ofertas por extranjeros de tu plantilla).
+  - El Athletic **gasta sobre todo en cantera y entrenamiento** (`focusInvest` en `facilities.js`):
+    - antes de fichar mejora sus instalaciones siempre que le llega el dinero (con un 20 % de margen);
+    - en las inversiones de la IA no le frena tener la plantilla corta, y hace hasta tres mejoras de golpe;
+    - empieza con Lezama al máximo: Cantera 10★ y Entrenamiento 9★ (10★ antes de acabar el primer verano).
+  - **Categorías modestas** (de la tercera para abajo):
+    - **fichan más**: unos 3 fichajes por club en verano y 1 en invierno. Son los clubes que no son filiales, en un
+      reparto aparte (`lowBuyers`), que antes casi no fichaban;
+    - **la mayoría son del país de su liga**: el 85 % de las veces buscan solo jugadores de su nacionalidad en todo el
+      mundo (`playersOfFlag`, índice por nacionalidad que se rehace una vez al mes);
+    - en el resto de casos (agentes libres, éxodo tras un descenso, ventas tuyas, plantillas cortas al empezar la
+      temporada) un extranjero cuenta mucho menos.
+  - Medido en la simulación (primer verano, Málaga): en 3.ª o inferior, 528 fichajes con un 7 % del país antes, y unos
+    3.000 con un 80 % ahora (España 85 %, Inglaterra 79 %, Italia 78 %). En una temporada entera, 3.600 fichajes con un
+    78 % del país. Primera y segunda no cambian (mercado internacional). El día de mercado tarda lo mismo que antes.
+- **Logos reales de todas las competiciones** (4 dic; `scripts/fetch_comp_logos.py`):
+  - 306 de las 345: las 193 ligas de cada categoría, copas, supercopas, competiciones continentales, mundiales de clubes
+    y de selecciones;
+  - fuentes:
+    - FotMob (192 px, con versión para fondo oscuro) cuando se conoce su id;
+    - si no, 365scores (lista de competiciones de cada país o su buscador);
+    - si no, la imagen del artículo de Wikipedia (Tercera Federación, Serie D, segundas de Europa del Este…);
+  - las coincidencias erróneas se corrigen a mano tras revisar las hojas de contacto (`S365_FIX`, `WIKI_SKIP`);
+  - las 39 sin logo real son copas y supercopas muy pequeñas (o que no existen en la realidad); llevan la bandera de
+    su país.
+  - Se ven en el título de cada competición, en el selector, en el próximo partido y en las crónicas, en el calendario
+    y en los resultados, en el marcador del partido en directo y en la cabecera (sobre el escudo de tu club).
+  - `CompLogo` (`src/components/CompLogo.jsx`):
+    - en modo oscuro usa la versión para fondo oscuro;
+    - un logo con partes negras sin esa versión va sobre una ficha blanca, y uno casi blanco sobre una ficha oscura;
+    - va en su propio archivo de datos (`data/logos.json`, 2 MB, también para jugar sin conexión).
+- **La interfaz con los colores de cada competición** (4 dic; `src/lib/compTheme.js`):
+  - colores sacados de cada logo (`src/data/world/comp_themes.json`): LaLiga EA Sports roja y blanca, Hypermotion
+    turquesa, Premier morada, Champions azul marino, Europa League naranja…;
+  - logos en blanco y negro (Champions League): el color oficial de la competición en FotMob;
+  - competiciones sin logo: los colores de la primera división de su país.
+  - Qué colores lleva el juego en cada momento (`ThemeController`):
+    1. en el partido en directo, los de su competición;
+    2. mirando otra competición (Ligas → otra liga, copa, Champions…), los de esa; al salir vuelven los tuyos;
+    3. si tu próximo partido es de otra competición (Champions, Europa League, copa…), los de esa hasta que lo juegas;
+    4. si no, los de tu liga.
+  - Se cambian las variables de color de `index.css`, así que vale para todo (menús, tablas, ventanas y el partido):
+    - modo oscuro: fondos muy oscuros teñidos del color, textos casi blancos y botones del color del logo (aclarado si
+      es muy oscuro, como el morado de la Premier, con contraste mínimo de 3,2);
+    - modo claro: fondos blancos teñidos y el color algo oscurecido para que se lea sobre blanco;
+    - la barra del sistema (`theme-color`) y la franja de arriba de iPhone toman el color del fondo.
+  - Pruebas: `t86` (pantallas con varias competiciones, ida y vuelta, modo claro) y `t86b`/`t86c` (partido en directo
+    de liga y de Champions).
 - **Resultados después de cada partido**: el informe del partido se abre en la pestaña «Jornada», con todos los
   resultados de esa jornada de tu competición (también los de otros días), los goleadores, la clasificación con los
   puestos que sube o baja cada equipo y el resto de grupos si los hay; **debajo, el resto de categorías de tu país**

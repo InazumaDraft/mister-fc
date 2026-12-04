@@ -6,6 +6,7 @@ import { Crest, Wordmark, BrandMark, cx, CalIcon, ChevronRight, ChevronDown, Sun
 import { fmtDateLong, fmtDateShort, fmtWeekday, capitalize } from '../game/utils'
 import { transferWindowOpen, compName, roundLabel } from '../game/career'
 import { fixtureTag } from './widgets'
+import { CompLogo, useActiveCompKey } from './CompLogo'
 
 const seasonLabel = (st) => (st ? `${st.seasonYear}/${String((st.seasonYear + 1) % 100).padStart(2, '0')}` : '2026/27')
 
@@ -132,11 +133,16 @@ export function TopBar() {
   const lg = state.comps[club.league]
   const today = next && state.date >= next.date
   const windowOpen = transferWindowOpen(state)
+  const activeKey = useActiveCompKey()
   return (
     <header className="sticky top-0 z-30 bg-surface-900/80 glass border-b border-border-default pt-[var(--top-inset)]">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center gap-3">
         <button type="button" onClick={() => navigate('inicio')} className="lg:hidden flex items-center gap-2.5 min-w-0" aria-label="Inicio">
-          <Crest id={club.id} className="w-8 h-8" />
+          {/* escudo con el logo de la competición cuyos colores lleva ahora la interfaz (tu liga, la Champions…) */}
+          <span className="relative shrink-0">
+            <Crest id={club.id} className="w-8 h-8" />
+            {activeKey && <CompLogo k={activeKey} className="absolute -bottom-1.5 -right-2 w-[18px] h-[18px]" />}
+          </span>
           <span className="min-w-0 text-left">
             <span className="block font-heading font-bold text-[15px] max-[359px]:text-[14px] text-text-primary leading-tight truncate">{club.name}</span>
             <span className="block text-[11px] text-text-muted">{capitalize(fmtWeekday(state.date))} {fmtDateShort(state.date)}</span>
@@ -147,7 +153,7 @@ export function TopBar() {
             <span className="w-6 h-6 rounded-full bg-accent/15 text-accent flex items-center justify-center"><CalIcon className="w-3.5 h-3.5" /></span>
             <span className="text-[13px] font-semibold text-text-primary whitespace-nowrap">{capitalize(fmtWeekday(state.date, false))}, {fmtDateLong(state.date)}</span>
           </span>
-          <span className="text-xs text-text-muted whitespace-nowrap truncate max-w-[220px]">{lg ? lg.name : ''}</span>
+          <span className="inline-flex items-center gap-2 text-xs text-text-muted whitespace-nowrap truncate max-w-[260px]">{activeKey && <CompLogo k={activeKey} className="w-6 h-6" />}{lg ? lg.name : ''}</span>
           {windowOpen && <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-accent rounded-full bg-accent/10 px-2.5 h-6 whitespace-nowrap"><span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />Mercado abierto</span>}
         </div>
         <div className="ml-auto flex items-center gap-2 shrink-0">

@@ -3,6 +3,7 @@ import { canPromote, upperLeague } from '../game/world/season'
 import { Crest, FormChips, cx, Chip, Flag, PosBadge, RatingBadge, AbsenceNote } from './ui'
 import { fmtDateWeek, fmtDateShort, money } from '../game/utils'
 import { teamStrength, compName, roundLabel } from '../game/career'
+import { CompLogo } from './CompLogo'
 
 // Estilo de cada zona de la clasificación (clases literales para Tailwind)
 export const ZONE_STYLE = {
@@ -40,10 +41,15 @@ export function zoneForRow(st, zones, row, rows) {
 
 export function CompBadge({ compId, small, label }) {
   const { state } = useGame()
-  const text = label || compName(state, compId || state.clubs[state.clubId].league)
+  const id = compId || state.clubs[state.clubId].league
+  const text = label || compName(state, id)
+  const comp = state.comps[id]
+  // con el logo real de la competición (los amistosos, con el punto de siempre)
+  const logo = comp && comp.kind !== 'friendly'
   return (
-    <span className={cx('inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface-700/60 text-text-secondary font-semibold whitespace-nowrap max-w-full', small ? 'px-2 h-5 text-[10px]' : 'px-2.5 h-6 text-[11px]')}>
-      <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" /><span className="truncate">{text}</span>
+    <span className={cx('inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface-700/60 text-text-secondary font-semibold whitespace-nowrap max-w-full', small ? 'h-6 text-[10px]' : 'h-7 text-[11px]', logo ? (small ? 'pl-1 pr-2' : 'pl-1 pr-2.5') : small ? 'px-2' : 'px-2.5')}>
+      {logo ? <CompLogo comp={comp} className={small ? 'w-[18px] h-[18px]' : 'w-5 h-5'} /> : <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />}
+      <span className="truncate">{text}</span>
     </span>
   )
 }

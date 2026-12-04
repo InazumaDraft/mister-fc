@@ -19,7 +19,8 @@ import { quickSim, extraTime } from './world/quick'
 import { rotationPlan, restSet, hasRotation, rotationValue } from './rotation'
 import { computeAwards } from './awards'
 import { seasonPrizes, leagueScale } from './prizes'
-import { ensureFacilities, facOf, upgradeFacility, relegationPenalty, aiInvestFacilities, trainMonthly, trainSeason, trainVeteranRelief, academyIntake, FAC_LABEL } from './facilities'
+import { NATIONAL_ONLY, ATHLETIC, P_DOMESTIC_LOW, allowedFor, lowTier, flagOfClub, natWeight, skipForeignLow } from './policy'
+import { ensureFacilities, facOf, upgradeFacility, relegationPenalty, aiInvestFacilities, focusInvest, trainMonthly, trainSeason, trainVeteranRelief, academyIntake, FAC_LABEL } from './facilities'
 
 // la partida empieza el lunes siguiente a la final del Mundial 2026: tres semanas y media de mercado y pretemporada
 // (tres amistosos) antes de que arranquen las ligas
@@ -1164,12 +1165,12 @@ function scoutReport(st, p) {
 export function transferWindowOpen(st) { return !!windowAt(st.date) }
 
 // Precio de venta: todos los jugadores son transferibles; los importantes cuestan más
-export function askingPrice(st, pid) {
+export function askingPrice(st, pid, knownRank = null) {
   const p = st.players[pid]
   if (!p || !p.club) return 0
   const c = st.clubs[p.club]
-  const sq = squadOf(st, p.club).sort((a, b) => b.ovr - a.ovr)
-  const rank = sq.findIndex((x) => x.id === pid)
+  // (la IA, que mira cientos de jugadores al día, pasa el puesto ya calculado: ordenar la plantilla cada vez era lento)
+  const rank = knownRank ?? squadOf(st, p.club).sort((a, b) => b.ovr - a.ovr).findIndex((x) => x.id === pid)
   let mult = rank < 3 ? 1.65 : rank < 8 ? 1.4 : rank < 14 ? 1.18 : 0.98
   if (c && ((c.rep >= 5 && rank < 5) || (c.rep === 4 && rank < 2))) mult *= 1.45 // estrellas: precio prohibitivo, pero se pueden comprar
   const left = p.contract - seasonEndYear(st)
@@ -1265,13 +1266,13 @@ const RESERVE_RE = /\bNXT\b|\bJong\b|Next Gen|\bU-?2[13]\b|Sub-?2[13]|\bReserves
 export const isReserveClub = (c) => !!c?.reserve || RESERVE_RE.test(c?.name || '')
 function saleBuyer(st, p, fee) {
   const me = userClub(st)
-  const clubs = Object.values(st.clubs).filter((c) => c.id !== st.clubId && c.league && !isReserveClub(c) && !c.guest)
+  const clubs = Object.values(st.clubs).filter((c) => c.id !== st.clubId && c.league && !isReserveClub(c) && !c.guest && allowedFor(c, p))
   const fits = (c) => { const r = ratingValue(st, c.id); return r - 6 <= p.ovr && r + 10 >= p.ovr }
   let cands = clubs.filter((c) => c.transferBudget >= fee && fits(c))
   if (!cands.length) cands = clubs.filter((c) => c.transferBudget >= fee)
   if (!cands.length) cands = clubs.sort((a, b) => b.transferBudget - a.transferBudget).slice(0, 8) // los más ricos
   // como en la realidad: la mayoría se quedan en el país, bastantes se van a otra liga del continente y pocos más lejos
-  const w = (c) => Math.max(1, c.rep || 1) * (squadSize(st, c.id) < 26 ? 1.5 : 1)
+  const w = (c) => Math.max(1, c.rep || 1) * (squadSize(st, c.id) < 26 ? 1.5 : 1) * natWeight(c, p)
   const tiers = [cands.filter((c) => c.country === me.country), cands.filter((c) => c.country !== me.country && c.conf === me.conf), cands.filter((c) => c.conf !== me.conf)]
   const r = rand()
   for (const i of r < 0.55 ? [0, 1, 2] : r < 0.88 ? [1, 0, 2] : [2, 1, 0]) if (tiers[i].length) return weightedPick(tiers[i], w)
@@ -1524,10 +1525,10 @@ function aiOffersForUser(st) {
     const pChance = (p.ovr >= 80 ? 0.006 : 0.0025) * (1 + 14 * boost)
     if (!chance(pChance)) continue
     if (st.offersIn.some((o) => o.pid === p.id && o.status === 'pending')) continue
-    let buyers = Object.values(st.clubs).filter((c) => c.id !== st.clubId && c.league && !c.reserve && c.transferBudget >= p.value * 0.7 && ratingValue(st, c.id) - 4 <= p.ovr && ratingValue(st, c.id) + 10 >= p.ovr)
+    let buyers = Object.values(st.clubs).filter((c) => c.id !== st.clubId && c.league && !c.reserve && allowedFor(c, p) && c.transferBudget >= p.value * 0.7 && ratingValue(st, c.id) - 4 <= p.ovr && ratingValue(st, c.id) + 10 >= p.ovr)
     if (boost) { const up = buyers.filter((c) => (LEAGUE_BY_ID[c.league]?.tier || 9) < myTier); if (up.length) buyers = up }
     if (!buyers.length) continue
-    const b = weightedPick(buyers, (c) => (c.country === userClub(st).country ? 2 : 1) * c.rep)
+    const b = weightedPick(buyers, (c) => (c.country === userClub(st).country ? 2 : 1) * c.rep * natWeight(c, p))
     const cap = p.value + 10e6 // como en las ventas: nunca más de 10 millones por encima de su valor
     const fee = roundMoney(Math.min(b.transferBudget, cap, p.value * (1.05 + rand() * 0.35)))
     if (fee <= 0) continue
@@ -1577,12 +1578,14 @@ function aiTransfers(st) {
   const base = w.kind === 'summer' ? 110 : 45
   const n = Math.round(base * (left <= 2 ? 2 : left <= 6 ? 1.4 : 1) * (0.75 + rand() * 0.5))
   if (!n) return
+  // el Athletic gasta primero en cantera y entrenamiento (policy.js)
+  for (const id of ATHLETIC) focusInvest(st, id)
   const buyers = Object.values(st.clubs).filter((c) => c.id !== st.clubId && c.league && c.transferBudget > 5e4)
   if (!buyers.length) return
-  // comprador al azar según su presupuesto (pesos calculados una vez al día)
+  // comprador al azar según su presupuesto (pesos calculados una vez al día). El Athletic ficha menos (gasta en cantera)
   const cum = []
   let tot = 0
-  for (const c of buyers) { tot += Math.sqrt(c.transferBudget); cum.push(tot) }
+  for (const c of buyers) { tot += Math.sqrt(c.transferBudget) * (ATHLETIC.has(c.id) ? 0.5 : 1); cum.push(tot) }
   const pickBuyer = () => {
     const r = rand() * tot
     let lo = 0, hi = cum.length - 1
@@ -1603,8 +1606,16 @@ function aiTransfers(st) {
   }
   // cada demarcación ordenada por media: cada intento solo recorre la franja de medias que le interesa
   for (const g of Object.values(pool)) g.sort((a, b) => a.ovr - b.ovr)
-  const ctx = { pool, ranks: new Map() }
+  const ctx = { pool, ranks: new Map(), all, cut, win: w }
   for (let k = 0; k < n; k++) aiTransferOne(st, pickBuyer(), ctx)
+  // categorías modestas (de la tercera para abajo): fichan más, y casi siempre jugadores de su país (policy.js). Unos
+  // 3 fichajes por club en verano y 1 en invierno, repartidos por los días de la ventana
+  const low = lowBuyers(st)
+  if (low.length) {
+    const days = Math.max(20, daysBetween(w.from, w.to))
+    const nLow = Math.round((low.length * (w.kind === 'summer' ? 3 : 1) * 1.6 / days) * (left <= 2 ? 1.6 : 1) * (0.75 + rand() * 0.5))
+    for (let k = 0; k < nLow; k++) aiTransferOne(st, low[Math.floor(rand() * low.length)], ctx, { domestic: rand() < P_DOMESTIC_LOW })
+  }
   // agentes libres: clubes de su nivel que los fichan sin pagar traspaso
   const free = []
   for (const g of Object.values(pool)) for (const p of g) if (!p.club && p.age <= 33) free.push(p)
@@ -1619,6 +1630,7 @@ function aiTransfers(st) {
     for (let i = 0; i < 24; i++) {
       const c = clubs[Math.floor(rand() * clubs.length)]
       if (squadSize(st, c.id) >= 23) continue
+      if (!allowedFor(c, p) || skipForeignLow(c, p, rand())) continue
       const d = Math.abs(ratingValue(st, c.id) - 2 - p.ovr)
       if (d < bd) { bd = d; best = c }
     }
@@ -1626,6 +1638,34 @@ function aiTransfers(st) {
     const scale = LEAGUE_BY_ID[best.league]?.wage?.[0] || 0.5
     doTransfer(st, p.id, best.id, 0, roundMoney(Math.max(p.wage * 0.9, 40_000 * scale)), randInt(1, 3))
   }
+}
+// Compradores de las categorías modestas (de la tercera para abajo): ni filiales ni invitados
+function lowBuyers(st) {
+  const out = []
+  for (const c of Object.values(st.clubs)) if (c.id !== st.clubId && c.league && !c.guest && !isReserveClub(c) && lowTier(c)) out.push(c)
+  return out
+}
+// Jugadores de una nacionalidad y demarcación, ordenados por media: índice de todo el mundo que se rehace una vez al mes
+// (las medias cambian cada mes). Los filtros del día (los del usuario, los que acaban de cambiar de club, los que ya no
+// están) se aplican al consultarlo, en aiTransferOne.
+const FLAG_IDX = new WeakMap()
+function playersOfFlag(st, ctx, flag, g) {
+  const key = `${st.seasonYear}|${st.date.slice(0, 7)}`
+  let e = FLAG_IDX.get(st.players)
+  if (!e || e.key !== key) {
+    const by = new Map()
+    for (const p of ctx.all) {
+      const grp = p.flag && POS_GROUP[p.pos]
+      if (!grp) continue
+      let x = by.get(p.flag)
+      if (!x) by.set(p.flag, (x = { GK: [], DF: [], MF: [], FW: [] }))
+      x[grp].push(p)
+    }
+    for (const x of by.values()) for (const a of Object.values(x)) a.sort((u, v) => u.ovr - v.ovr)
+    e = { key, by }
+    FLAG_IDX.set(st.players, e)
+  }
+  return e.by.get(flag)?.[g] || []
 }
 // puesto del jugador en su plantilla por media (0 = el mejor)
 const rankInSquad = (st, p) => squadOf(st, p.club).reduce((k, x) => k + (x.ovr > p.ovr ? 1 : 0), 0)
@@ -1637,7 +1677,7 @@ function rankCached(st, ranks, p) {
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] > p.ovr) lo = mid + 1; else hi = mid }
   return lo
 }
-function aiTransferOne(st, buyer, ctx) {
+function aiTransferOne(st, buyer, ctx, { domestic: dom = false } = {}) {
   const { pool, ranks } = ctx
   const sq = squadOf(st, buyer.id)
   if (sq.length >= 30) return
@@ -1645,12 +1685,28 @@ function aiTransferOne(st, buyer, ctx) {
   const mine = sq.filter((p) => POS_GROUP[p.pos] === g).sort((a, b) => b.ovr - a.ovr)
   const ref = mine[Math.min(g === 'GK' ? 0 : 2, mine.length - 1)]?.ovr ?? Math.round(ratingValue(st, buyer.id)) - 3
   const targets = []
-  const arr = pool[g]
+  // el Athletic solo mira jugadores españoles; un club modesto que busca «de casa», solo los de su país (de todos los
+  // jugadores, no de la muestra del día)
+  const only = NATIONAL_ONLY[buyer.id]
+  // el Athletic ficha poco (vive de su cantera): como mucho 2 jugadores en verano y 1 en invierno
+  if (ATHLETIC.has(buyer.id) && ctx.win) {
+    let k = 0
+    for (const t of st.transfers) { if (t.date < ctx.win.from) break; if (t.to === buyer.id && t.from) k++ }
+    if (k >= (ctx.win.kind === 'summer' ? 2 : 1)) return
+  }
+  const flag = only || (dom ? flagOfClub(buyer) : null)
+  const arr = flag ? playersOfFlag(st, ctx, flag, g) : pool[g]
   let lo = 0, hi = arr.length
   while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid].ovr <= ref) lo = mid + 1; else hi = mid }
-  for (let i = lo; i < arr.length && arr[i].ovr <= ref + 6; i++) {
-    const p = arr[i]
+  let end = lo, top = arr.length
+  while (end < top) { const mid = (end + top) >> 1; if (arr[mid].ovr <= ref + 6) end = mid + 1; else top = mid }
+  // en el índice por nacionalidad la franja puede tener cientos de jugadores: se miran como mucho 120 al azar
+  const span = end - lo
+  const probes = flag ? Math.min(span, 120) : span
+  for (let k = 0; k < probes; k++) {
+    const p = arr[flag && span > 120 ? lo + Math.floor(rand() * span) : lo + k]
     if (p.club === buyer.id || p.club === st.clubId || p.joined === st.date) continue
+    if (flag && ((p.joined && p.joined > ctx.cut) || st.players[p.id] !== p)) continue
     if (p.club) {
       const sc = st.clubs[p.club]
       if (squadSize(st, p.club) <= 18) continue
@@ -1670,14 +1726,14 @@ function aiTransferOne(st, buyer, ctx) {
   for (let i = 0; i < m; i++) {
     const p = targets[i]
     if (!p.club) { affordable.push(p); continue }
-    if (askingPrice(st, p.id) > buyer.transferBudget) continue
+    if (askingPrice(st, p.id, rankCached(st, ranks, p)) > buyer.transferBudget) continue
     // un grande casi nunca vende a una de sus figuras a un rival directo de su liga
     const sc = st.clubs[p.club]
     if (sc.league === buyer.league && sc.rep >= 4 && rand() < 0.85 && rankCached(st, ranks, p) < 5) continue
     affordable.push(p)
   }
   if (!affordable.length) return
-  const t = weightedPick(affordable, (p) => (p.age <= 28 ? 1.5 : 0.7) * (st.clubs[p.club]?.country === buyer.country ? 2 : 1) * (p.club ? 1 : 0.6))
+  const t = weightedPick(affordable, (p) => (p.age <= 28 ? 1.5 : 0.7) * (st.clubs[p.club]?.country === buyer.country ? 2 : 1) * (p.club ? 1 : 0.6) * natWeight(buyer, p))
   const fee = t.club ? askingPrice(st, t.id) : 0
   // cuanto más cara, más difícil que se cierre (como en la realidad: una docena de más de 60 M por verano y casi ninguna
   // de más de 120 M): se descarta con probabilidad 1 - e^(-traspaso / 29 M)
@@ -2110,8 +2166,8 @@ function makeYouth(st, club, pos, pools, seq, { academy = false, ctx = null, won
   const home = COUNTRIES[club.country]?.name || 'España'
   let nat = home
   const fl = ctx.foreign.get(club.league)
-  // alguno llega de fuera (de las nacionalidades que más abundan en su liga)
-  if (fl?.length && rand() < (ctx.abroad ? ctx.abroad(club.league) : 0.12)) nat = pick(fl)
+  // alguno llega de fuera (de las nacionalidades que más abundan en su liga); en el Athletic, todos españoles
+  if (!NATIONAL_ONLY[club.id] && fl?.length && rand() < (ctx.abroad ? ctx.abroad(club.league) : 0.12)) nat = pick(fl)
   const okPool = (x) => x && x.first.length >= 12 && x.last.length >= 12
   let pool = pools[nat]
   let flag = pool?.flag || COUNTRIES[club.country]?.flag
@@ -2263,12 +2319,13 @@ function exodusBuyer(st, p, e, clubs) {
   const cands = []
   for (const c of clubs) {
     if (c.id === e.from || c.transferBudget < fee) continue
+    if (!allowedFor(c, p)) continue
     if ((LEAGUE_BY_ID[c.league]?.tier || 9) >= tierNow) continue // a un club de más categoría
     if (squadSize(st, c.id) >= 30) continue
     const rv = exodusRating(st, c)
     if (rv < p.ovr - 7 || rv > p.ovr + 5) continue
     const geo = c.country === home.country ? 3 : COUNTRIES[c.country]?.conf === conf ? 1 : 0.25
-    cands.push([c, geo * (1 + Math.max(0, 6 - Math.abs(rv - p.ovr)))])
+    cands.push([c, geo * (1 + Math.max(0, 6 - Math.abs(rv - p.ovr))) * natWeight(c, p)])
   }
   if (!cands.length) return null
   return weightedPick(cands, (x) => x[1])[0]
@@ -2392,7 +2449,7 @@ export function startNextSeason(st) {
     const d = p.ovr >= 80 ? 6 : 8
     if (!chance(p.ovr >= 80 ? 0.6 : p.ovr >= 74 ? 0.45 : 0.35)) continue
     const cands = []
-    for (let k = Math.floor(p.ovr - d) - 1; k <= Math.ceil(p.ovr + d) + 1; k++) for (const c of byR.get(k) || []) if (Math.abs(rv.get(c.id) - p.ovr) <= d && squadSize(st, c.id) < cap) cands.push(c)
+    for (let k = Math.floor(p.ovr - d) - 1; k <= Math.ceil(p.ovr + d) + 1; k++) for (const c of byR.get(k) || []) if (Math.abs(rv.get(c.id) - p.ovr) <= d && squadSize(st, c.id) < cap && allowedFor(c, p) && !skipForeignLow(c, p, rand())) cands.push(c)
     if (!cands.length) continue
     const c = pick(cands)
     setClub(st, p, c.id); p.contract = y + randInt(1, 3); p.wage = roundMoney(p.wage * 0.9); p.joined = st.date
@@ -2405,8 +2462,12 @@ export function startNextSeason(st) {
   // un club corto de plantilla prefiere a un agente libre de su nivel antes que subir a un juvenil
   const freeFor = (c) => {
     const r = ratingValue(st, c.id)
+    const only = NATIONAL_ONLY[c.id], low = lowTier(c), home = only || flagOfClub(c)
+    const fit = (p) => !p.club && p.age <= 32 && p.ovr <= r + 2 && p.ovr >= r - 12
     let k = -1
-    for (let i = 0; i < pool.length; i++) { const p = pool[i]; if (!p.club && p.age <= 32 && p.ovr <= r + 2 && p.ovr >= r - 12) { k = i; break } }
+    // el Athletic, solo españoles; los modestos, primero uno de su país (y solo de vez en cuando uno de fuera)
+    if (only || low) for (let i = 0; i < pool.length; i++) { const p = pool[i]; if (fit(p) && p.flag === home) { k = i; break } }
+    if (k < 0 && !only && (!low || rand() < 1 - P_DOMESTIC_LOW)) for (let i = 0; i < pool.length; i++) { if (fit(pool[i])) { k = i; break } }
     if (k < 0) return null
     const p = pool[k]
     pool.splice(k, 1)

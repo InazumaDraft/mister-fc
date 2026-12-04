@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useGradual } from '../lib/gradual'
 import { useGame } from '../store'
+import { CompLogo } from '../components/CompLogo'
 import { PageTitle, Tabs, Crest, FormChips, cx, Card, ChevronLeft, ChevronRight, Flag, Empty, TrophyIcon, Picker } from '../components/ui'
 import { ZoneLegend, ResultScore, zoneForRow, ZONE_STYLE } from '../components/widgets'
 import { leaders, avgRating, compLeaders, compName, roundLabel, userLeague, COUNTRIES, LEAGUES, LEAGUE_BY_ID, LEAGUES_BY_COUNTRY, CONT, seasonLabel } from '../game/career'
@@ -28,18 +29,20 @@ function CompPicker({ value, onChange }) {
     const intl = INTL_ORDER.filter((id) => state.comps[id])
     const mine = [userLeague(state), ...[...CONT_ORDER, ...cupsOf(me.country), ...intl].filter((id) => state.comps[id] && compHasUser(state, id))]
     const flagOf = (code) => <Flag code={COUNTRIES[code]?.flag} className="w-5 h-3.5" />
-    const out = mine.map((id) => ({ value: id, label: compName(state, id), group: 'Tus competiciones', icon: <TrophyIcon className="w-4 h-4 text-accent" /> }))
+    // cada competición con su logo real (CompLogo)
+    const logo = (id) => <CompLogo comp={state.comps[id]} className="w-6 h-6" />
+    const out = mine.map((id) => ({ value: id, label: compName(state, id), group: 'Tus competiciones', icon: logo(id) }))
     // tu país, justo después (todas sus categorías, la copa y la supercopa)
-    for (const L of (LEAGUES_BY_COUNTRY[me.country] || []).filter((L) => state.comps[L.id] && !mine.includes(L.id))) out.push({ value: L.id, label: L.name, group: COUNTRIES[me.country].name, groupIcon: flagOf(me.country), icon: flagOf(me.country) })
-    for (const id of cupsOf(me.country).filter((id) => !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, group: COUNTRIES[me.country].name, groupIcon: flagOf(me.country), icon: flagOf(me.country) })
-    for (const id of CONT_ORDER.filter((id) => state.comps[id] && !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, group: 'Competiciones continentales', icon: <TrophyIcon className="w-4 h-4 text-text-muted" /> })
-    for (const id of intl.filter((id) => !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, group: 'Mundial de Clubes y supercopas', icon: <TrophyIcon className="w-4 h-4 text-accent-gold" /> })
-    for (const id of ntComps(state)) out.push({ value: id, label: state.comps[id].name, group: 'Selecciones', icon: <TrophyIcon className="w-4 h-4 text-accent-sky" /> })
+    for (const L of (LEAGUES_BY_COUNTRY[me.country] || []).filter((L) => state.comps[L.id] && !mine.includes(L.id))) out.push({ value: L.id, label: L.name, group: COUNTRIES[me.country].name, groupIcon: flagOf(me.country), icon: logo(L.id) })
+    for (const id of cupsOf(me.country).filter((id) => !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, group: COUNTRIES[me.country].name, groupIcon: flagOf(me.country), icon: logo(id) })
+    for (const id of CONT_ORDER.filter((id) => state.comps[id] && !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, group: 'Competiciones continentales', icon: logo(id) })
+    for (const id of intl.filter((id) => !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, group: 'Mundial de Clubes y supercopas', icon: logo(id) })
+    for (const id of ntComps(state)) out.push({ value: id, label: state.comps[id].name, group: 'Selecciones', icon: logo(id) })
     for (const cf of CONF_ORDER) {
       const cs = Object.entries(COUNTRIES).filter(([code, c]) => code !== me.country && c.conf === cf && LEAGUES_BY_COUNTRY[code]?.some((L) => state.comps[L.id])).sort((a, b) => a[1].name.localeCompare(b[1].name, 'es'))
       for (const [code, c] of cs) {
-        for (const L of LEAGUES_BY_COUNTRY[code].filter((L) => state.comps[L.id] && !mine.includes(L.id))) out.push({ value: L.id, label: L.name, sub: CONFEDERATIONS[cf], group: c.name, groupIcon: flagOf(code), icon: flagOf(code) })
-        for (const id of cupsOf(code).filter((id) => !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, sub: CONFEDERATIONS[cf], group: c.name, groupIcon: flagOf(code), icon: flagOf(code) })
+        for (const L of LEAGUES_BY_COUNTRY[code].filter((L) => state.comps[L.id] && !mine.includes(L.id))) out.push({ value: L.id, label: L.name, sub: CONFEDERATIONS[cf], group: c.name, groupIcon: flagOf(code), icon: logo(L.id) })
+        for (const id of cupsOf(code).filter((id) => !mine.includes(id))) out.push({ value: id, label: state.comps[id].name, sub: CONFEDERATIONS[cf], group: c.name, groupIcon: flagOf(code), icon: logo(id) })
       }
     }
     return out
@@ -738,14 +741,15 @@ export default function Competition({ tab }) {
   const comp = state.comps[compId]
   const go = (t, c = compId) => navigate('competiciones/' + t, c && c !== userLeague(state) ? { c } : undefined)
   const L = LEAGUE_BY_ID[compId]
-  const flag = L ? COUNTRIES[L.country]?.flag : comp?.country ? COUNTRIES[comp.country]?.flag : null
   const worldTabs = tab === 'mundo' || tab === 'coeficientes'
   return (
     <div className="max-w-7xl mx-auto px-4 pb-8">
       <PageTitle sub={worldTabs ? `Temporada ${seasonLabel(state.seasonYear)}` : `${L ? `${COUNTRIES[L.country].name} · ${L.tier === 1 ? 'Primera división' : `${L.tier}.ª categoría`}` : CONT[compId] ? CONFEDERATIONS[CONT[compId].conf] : comp?.country ? `${COUNTRIES[comp.country]?.name || ''} · ${comp.kind === 'cup' ? 'Copa' : 'Supercopa'}` : comp?.conf === 'FIFA' ? 'FIFA' : comp?.conf ? (comp.kind === 'nt' ? `Selecciones · ${CONFEDERATIONS[comp.conf] || comp.conf}` : CONFEDERATIONS[comp.conf]) : ''} · Temporada ${seasonLabel(state.seasonYear)}`}
         right={!worldTabs && <CompPicker value={compId} onChange={(c) => go(tab === 'estadisticas' ? 'clasificacion' : tab, c)} />}>
         <span className="inline-flex items-center gap-3">
-          <span className="w-10 h-10 rounded-2xl bg-accent/12 text-accent inline-flex items-center justify-center shrink-0">{flag && !worldTabs ? <Flag code={flag} className="w-6 h-4" /> : <TrophyIcon className="w-5 h-5" />}</span>
+          {worldTabs || !comp
+            ? <span className="w-10 h-10 rounded-2xl bg-accent/12 text-accent inline-flex items-center justify-center shrink-0"><TrophyIcon className="w-5 h-5" /></span>
+            : <CompLogo comp={comp} className="w-11 h-11" title={comp.name} />}
           {tab === 'mundo' ? 'Todas las competiciones' : tab === 'coeficientes' ? 'Ranking de coeficientes UEFA' : comp?.name}
         </span>
       </PageTitle>

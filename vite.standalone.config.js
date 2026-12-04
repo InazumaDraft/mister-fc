@@ -13,14 +13,14 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
-const DATA = { 'world/world.json': 'mfc-world', 'world/crests.json': 'mfc-crests' }
+const DATA = { 'world/world.json': 'mfc-world', 'world/crests.json': 'mfc-crests', 'world/comp_logos.json': 'mfc-logos' }
 // Dos formas de llevar los datos (ver scripts/inject_data.mjs):
 //  · index.html autocontenido (por defecto): van dentro del HTML en bloques <script> y se leen de ahí;
 //  · versión web (MFC_DATA=fetch, scripts/build_web.mjs): van en archivos aparte (data/world.bin, data/crests.json) que
 //    el juego descarga al arrancar. El HTML queda en unos 4 MB y Safari no guarda 20 MB de texto de la página en
 //    memoria toda la partida (en iPhone, unos 85 MB menos).
 const FETCH = process.env.MFC_DATA === 'fetch'
-const FILES = { 'mfc-world': 'data/world.bin', 'mfc-crests': 'data/crests.json' }
+const FILES = { 'mfc-world': 'data/world.bin', 'mfc-crests': 'data/crests.json', 'mfc-logos': 'data/logos.json' }
 // en la dirección de los datos va la huella de su contenido (data/world.bin?v=<huella>), que pone scripts/inject_data.mjs
 // al escribirlos: solo cambia cuando cambian los datos, así que al actualizar el juego no se vuelven a descargar si no
 // han cambiado (y la copia para jugar sin conexión sigue valiendo)

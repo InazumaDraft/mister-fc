@@ -14,11 +14,12 @@ const crestDir = args.includes('--crests-dir') ? path.resolve(root, args[args.in
 const file = path.resolve(root, args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--external' && args[i - 1] !== '--crests-dir') || 'build/standalone/index.html')
 if (ext) fs.mkdirSync(ext, { recursive: true })
 // world.json va comprimido (gzip + base64: ~17 MB → ~4 MB); los escudos ya son WebP comprimidos y van como JSON
-const blocks = [['mfc-world', 'src/data/world/world.json', true], ['mfc-crests', 'src/data/world/crests.json', false]]
+// [id, archivo, gzip, nombre en la versión web]; los logos de las competiciones: scripts/fetch_comp_logos.py
+const blocks = [['mfc-world', 'src/data/world/world.json', true, 'world.bin'], ['mfc-crests', 'src/data/world/crests.json', false, 'crests.json'], ['mfc-logos', 'src/data/world/comp_logos.json', false, 'logos.json']]
 let html = fs.readFileSync(file, 'utf8')
 if (html.includes('id="mfc-world"')) throw new Error('El HTML ya contiene los datos')
 let tags = ''
-for (const [id, rel, gz] of blocks) {
+for (const [id, rel, gz, outName] of blocks) {
   let txt = fs.readFileSync(path.join(root, rel), 'utf8')
   const obj = JSON.parse(txt) // validación
   if (obj.playerFields && Array.isArray(obj.players)) {
@@ -47,7 +48,7 @@ for (const [id, rel, gz] of blocks) {
     continue
   }
   if (ext) {
-    const out = path.join(ext, gz ? 'world.bin' : 'crests.json')
+    const out = path.join(ext, outName)
     const buf = gz ? zlib.gzipSync(Buffer.from(txt, 'utf8'), { level: 9 }) : Buffer.from(txt, 'utf8')
     fs.writeFileSync(out, buf)
     // huella del contenido en la dirección (vite.standalone.config.js, dataMark): data/world.bin?v=<huella>

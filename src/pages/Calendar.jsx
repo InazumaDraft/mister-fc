@@ -4,6 +4,7 @@ import { clubFixtures, compName, roundLabel } from '../game/career'
 import { scoreNote } from '../components/widgets'
 import { MONTHS } from '../game/constants'
 import { parseISO, fmtWeekday, capitalize, windowsForSeason } from '../game/utils'
+import { CompLogo } from '../components/CompLogo'
 
 export default function Calendar() {
   const { state, setModal, derived } = useGame()
@@ -59,7 +60,10 @@ export default function Calendar() {
                     {/* nombre completo del rival y la competición (bajan de línea si no caben; antes se cortaban con «…») */}
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium leading-tight text-text-primary">{state.clubs[opp].name}</div>
-                      <div className={cx('text-[11px] leading-tight mt-0.5', cont ? 'text-accent-sky' : 'text-text-muted')}>{compName(state, f.comp, true)} · {roundLabel(state, f)}{scoreNote(f) ? ` · ${scoreNote(f)}` : ''}</div>
+                      <div className={cx('text-[11px] leading-tight mt-0.5 flex items-start gap-1.5', cont ? 'text-accent-sky' : 'text-text-muted')}>
+                        {state.comps[f.comp] && state.comps[f.comp].kind !== 'friendly' && <CompLogo comp={state.comps[f.comp]} className="w-4 h-4 mt-[-1px]" />}
+                        <span className="min-w-0">{compName(state, f.comp, true)} · {roundLabel(state, f)}{scoreNote(f) ? ` · ${scoreNote(f)}` : ''}</span>
+                      </div>
                     </div>
                     {f.r ? (
                       <span title={res === 'V' ? 'Victoria' : res === 'E' ? 'Empate' : 'Derrota'} className={cx('shrink-0 min-w-[48px] h-8 px-2 rounded-lg inline-flex items-center justify-center font-heading text-base font-bold tabular-nums', res === 'V' ? 'bg-accent-green text-[#04230f]' : res === 'E' ? 'bg-surface-600 text-text-body' : 'bg-accent-red text-white')}>{f.r.hs}-{f.r.as}</span>

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useGame } from '../store'
 import { PageTitle, Card, CardLink, Flag, Chip, cx, Button, Segmented, Empty, ChevronLeft, ChevronRight, BallIcon, TrophyIcon, Picker } from '../components/ui'
 import { ResultRow } from '../components/RoundResults'
+import { CompLogo } from '../components/CompLogo'
 import { clubFixtures, compName, roundLabel, userLeague, friendlyCircle, COUNTRIES, LEAGUES, LEAGUE_BY_ID } from '../game/career'
 import { PRE_ID } from '../game/world/season'
 import { ratingValue } from '../game/world/squads'
@@ -154,7 +155,8 @@ export default function Results() {
             return (
               <Card key={g.id} flush
                 title={<span className="flex items-center gap-2 min-w-0">
-                  {m?.country ? <Flag code={COUNTRIES[m.country]?.flag} className="w-5 h-3.5" /> : <TrophyIcon className="w-4 h-4 text-accent shrink-0" />}
+                  {friendly ? <TrophyIcon className="w-4 h-4 text-accent shrink-0" /> : <CompLogo comp={comp} className="w-7 h-7" />}
+                  {m?.country && !friendly && <Flag code={COUNTRIES[m.country]?.flag} className="w-4 h-3 shrink-0 opacity-90" />}
                   <span className="font-heading text-[15px] font-semibold text-text-primary truncate">{compName(state, g.id)}</span>
                   {g.mine && !friendly && <Chip color="green">Tu competición</Chip>}
                 </span>}

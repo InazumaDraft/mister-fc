@@ -20,6 +20,7 @@ import { InboxModal, MessageModal, ConfirmResetModal, ClubModal } from './modals
 import { PalmaresModal } from './modals/PalmaresModal'
 import BackupModal from './modals/BackupModal'
 import UpdateBanner from './components/UpdateBanner'
+import { ThemeController } from './components/CompLogo'
 import { crashedBefore } from './lib/diag'
 
 function Modals() {
@@ -81,8 +82,8 @@ export default function App() {
       <div className="text-center"><div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-[3px] border-surface-600 border-t-accent" /><div className="text-sm text-text-muted">Cargando partida…</div></div>
     </div>
   )
-  if (!state) return (<><AppBar /><NewGame /><Footer /><Modals /><Toasts /><BusyOverlay /><UpdateBanner /><CrashNotice /></>)
-  if (route.path === 'partido' && live) return (<><LiveMatch /><Modals /><Toasts /></>)
+  if (!state) return (<><ThemeController /><AppBar /><NewGame /><Footer /><Modals /><Toasts /><BusyOverlay /><UpdateBanner /><CrashNotice /></>)
+  if (route.path === 'partido' && live) return (<><ThemeController /><LiveMatch /><Modals /><Toasts /></>)
 
   const [top, sub] = route.path.split('/')
   let page
@@ -99,6 +100,7 @@ export default function App() {
   }
   return (
     <div className="min-h-dvh-safe pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[248px]">
+      <ThemeController />
       <Sidebar />
       <TopBar />
       <main className="text-text-body lg:[&>div]:px-8">{page}</main>

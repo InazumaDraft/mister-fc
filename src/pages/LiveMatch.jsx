@@ -7,6 +7,8 @@ import { crowd, onCrowdStatus, unlockCrowd } from '../components/crowd'
 import { FORMATIONS, FORMATION_KEYS, MENTALITIES, STYLES, PRESSING, DEFLINES, compatOf, slotPenalty, compatLevel } from '../game/constants'
 import { fmtInt, matchRatingClass, spanText } from '../game/utils'
 import { getItem, setItem } from '../lib/storage'
+import { CompLogo } from '../components/CompLogo'
+import { fxById } from '../game/world/comps'
 
 const BASE_MS = 620
 
@@ -69,6 +71,8 @@ export default function LiveMatch() {
   const user = m.userSide
   const opp = user === 'home' ? 'away' : 'home'
   const H = state.clubs[m.sides.home.clubId], A = state.clubs[m.sides.away.clubId]
+  // competición del partido: su logo en el marcador (y sus colores en toda la pantalla, ThemeController)
+  const matchComp = state.comps[fxById(state, live.fixtureId)?.comp] || null
   const kits = useMemo(() => ({ home: H.kit, away: A.kit }), [H, A])
 
   const running = !paused && !panel && !m.finished && m.phase !== 'half_time' && !(m.pendingInjury && m.pendingInjury.side === user)
@@ -401,7 +405,10 @@ export default function LiveMatch() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 px-2.5 sm:px-6 pt-2.5 pb-3 sm:py-3">
               {teamBlock('home')}
               <div className="flex flex-col items-center px-1">
-                <div className="max-w-[46vw] sm:max-w-[360px] text-center leading-tight text-[11px] font-bold uppercase tracking-[0.08em] text-text-secondary">{compLabel}</div>
+                <div className="max-w-[46vw] sm:max-w-[360px] flex items-center justify-center gap-1.5 text-center leading-tight text-[11px] font-bold uppercase tracking-[0.08em] text-text-secondary" data-testid="live-comp">
+                  {matchComp && matchComp.kind !== 'friendly' && <CompLogo comp={matchComp} className="w-[22px] h-[22px] sm:w-7 sm:h-7" />}
+                  <span className="min-w-0">{compLabel}</span>
+                </div>
                 <div key={pop} data-testid="score" className={cx('font-osm font-bold leading-none tabular-nums text-text-primary text-[40px] sm:text-[60px]', pop > 0 && 'animate-goal-pop')}>{ds.home}<span className="mx-1.5 sm:mx-3 text-text-muted">-</span>{ds.away}</div>
                 {m.koNote && <div className="mt-0.5 max-w-[46vw] truncate text-[10px] sm:text-[11px] font-semibold text-accent-gold">{m.koNote}</div>}
               </div>
@@ -424,6 +431,7 @@ export default function LiveMatch() {
           {m.phase === 'pre_match' && (
             <div className="absolute inset-0 flex items-center justify-center px-4 pb-24">
               <div className="osm-panel osm-pop w-full max-w-[520px] rounded-[26px] px-5 py-5 text-center">
+                {matchComp && matchComp.kind !== 'friendly' && <CompLogo comp={matchComp} className="mx-auto mb-2 w-12 h-12 sm:w-14 sm:h-14" />}
                 <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-muted truncate">{compLabel}</div>
                 <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
                   {[H, null, A].map((c) => c ? (
