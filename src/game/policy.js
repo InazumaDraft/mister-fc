@@ -1,7 +1,7 @@
 // Políticas de fichajes de la IA (como en la vida real)
-//  · Athletic Club y su filial: solo fichan jugadores españoles (en la realidad, de Euskadi y Navarra), también agentes
-//    libres, y sus canteranos son españoles. Prefieren gastar en la cantera y el entrenamiento (facilities.js) y fichan
-//    menos que los demás.
+//  · Athletic Club y su filial (cuando los lleva la IA): solo fichan jugadores españoles (en la realidad, de Euskadi y
+//    Navarra), también agentes libres, y sus canteranos son españoles. Prefieren gastar en la cantera y el
+//    entrenamiento (facilities.js) y fichan menos que los demás. Si el usuario coge el Athletic, ficha a quien quiera.
 //  · Categorías modestas (de la tercera para abajo): fichan más jugadores y la gran mayoría (≈85 %) son del país de su
 //    liga. En primera y segunda, el mercado sigue siendo internacional.
 import { COUNTRIES, LEAGUE_BY_ID } from './world/data'

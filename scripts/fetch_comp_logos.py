@@ -352,7 +352,9 @@ def main():
             if light is not None:
                 src = f'fotmob:{fid}'
                 dark = dk if differs(light, dk) else None
-                info = league_info(fid) if it['kind'] != 'league' or key in ('ESP1',) else None
+                # color oficial de FotMob: para las copas y continentales, y para los logos en blanco y negro (con él se
+                # pinta el fondo de su interfaz)
+                info = league_info(fid) if it['kind'] != 'league' or key in ('ESP1',) or palette(light).get('m') else None
                 fm_color = (info or {}).get('color')
         if light is None:
             p = pick365(it)
@@ -372,6 +374,8 @@ def main():
             logos_d[key] = webp_uri(dark)
         th = palette(light)
         th['src'] = src
+        if dark is not None:
+            th['d'] = 1
         if fm_color:
             th['fm'] = fm_color
         themes[key] = th

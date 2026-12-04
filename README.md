@@ -413,12 +413,31 @@ también el grupo.
     3. si tu próximo partido es de otra competición (Champions, Europa League, copa…), los de esa hasta que lo juegas;
     4. si no, los de tu liga.
   - Se cambian las variables de color de `index.css`, así que vale para todo (menús, tablas, ventanas y el partido):
-    - modo oscuro: fondos muy oscuros teñidos del color, textos casi blancos y botones del color del logo (aclarado si
-      es muy oscuro, como el morado de la Premier, con contraste mínimo de 3,2);
-    - modo claro: fondos blancos teñidos y el color algo oscurecido para que se lea sobre blanco;
-    - la barra del sistema (`theme-color`) y la franja de arriba de iPhone toman el color del fondo.
-  - Pruebas: `t86` (pantallas con varias competiciones, ida y vuelta, modo claro) y `t86b`/`t86c` (partido en directo
-    de liga y de Champions).
+    - **modo oscuro** (4 dic, 2.ª versión, a petición: «el fondo que se vea de color … no muy negro como antes»): el
+      **fondo de toda la pantalla es del color del logo** en un tono profundo (OKLCH L 0,33, croma 0,07–0,15):
+      LaLiga `#6b0004` roja, Hypermotion `#003e3e` turquesa, Premier `#4f204d` morada, Champions `#203559` azul
+      marino, Serie A `#003763` azul, Europa League naranja, Conference verde; tarjetas algo más claras;
+      - textos en blanco teñido y **botones y resaltados blancos con el texto del color del fondo** («roja y blanca»);
+      - amarillos → dorado (L 0,44; con texto blanco un amarillo oscuro sale verde oliva), naranjas algo más claros
+        (oscurecidos parecen marrones), verde lima → verde;
+      - logos en blanco y negro sin color oficial: gris marengo y blanco;
+      - contrastes comprobados en los 612 temas (`/tmp/sim/check_themes.mjs`): texto principal ≥ 5, cuerpo ≥ 4,5;
+      - los colores fijos (zonas de la clasificación, victorias/derrotas, lesiones) se aclaran lo justo sobre un fondo
+        del mismo tono (contraste ≥ 3,2 con las tarjetas);
+      - un logo del mismo color que el fondo (el rojo de LaLiga sobre su rojo) va sobre una ficha blanca (regla CSS
+        `#mfc-logo-clash`, por `data-logo`). Las fichas usan la imagen al 78 % (no `padding` en %, que se mide con el
+        ancho del contenedor y dejaba el logo grande vacío);
+    - modo claro: fondo pastel del color, tarjetas blancas y el color del logo (oscurecido lo justo) en botones;
+    - la barra del sistema (`theme-color`) y la franja de arriba de iPhone toman el color del fondo;
+    - **al abrir el juego** sale ya con los colores de la última vez: se guardan en `localStorage`
+      (`misterfc:themevars`, con el modo) y un script en la cabecera de `index.html` los pone antes de pintar nada
+      (también la pantalla de carga).
+  - Pruebas: `t86` (pantallas con varias competiciones, ida y vuelta, modo claro), `t86b`/`t86c` (partido en directo
+    de liga y de Champions) y `t87` (galería de clasificaciones con 20 competiciones y arranque con los colores
+    guardados).
+- **Athletic Club**: las reglas (solo españoles, cantera española, más gasto en instalaciones) son solo para el
+  Athletic de la IA. Si lo coges tú, es un club como los demás: fichas a quien quieras y tu cantera es como la de
+  cualquiera.
 - **Resultados después de cada partido**: el informe del partido se abre en la pestaña «Jornada», con todos los
   resultados de esa jornada de tu competición (también los de otros días), los goleadores, la clasificación con los
   puestos que sube o baja cada equipo y el resto de grupos si los hay; **debajo, el resto de categorías de tu país**

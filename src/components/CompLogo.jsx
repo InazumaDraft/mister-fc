@@ -30,10 +30,11 @@ export function CompLogo({ k, comp, className = 'w-8 h-8', title }) {
       </span>
     )
   }
-  const chip = t.w ? 'bg-[#14181b] p-[11%]' : dark && !dsrc && t.k ? 'bg-white p-[11%] shadow-[0_1px_2px_rgba(0,0,0,0.25)]' : ''
+  // (el margen de la ficha va en el tamaño de la imagen: un padding en % se mediría con el ancho del contenedor)
+  const chip = t.w ? 'bg-[#14181b] mfc-chip' : dark && !dsrc && t.k ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] mfc-chip' : ''
   return (
     <span className={cx('inline-flex items-center justify-center shrink-0 rounded-[28%]', chip, className)} title={title} data-logo={key}>
-      <img src={src} alt="" draggable={false} decoding="async" className="w-full h-full object-contain select-none" />
+      <img src={src} alt="" draggable={false} decoding="async" className={cx('object-contain select-none', chip ? 'w-[78%] h-[78%]' : 'w-full h-full')} />
     </span>
   )
 }

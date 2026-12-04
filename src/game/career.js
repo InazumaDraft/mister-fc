@@ -2166,8 +2166,9 @@ function makeYouth(st, club, pos, pools, seq, { academy = false, ctx = null, won
   const home = COUNTRIES[club.country]?.name || 'España'
   let nat = home
   const fl = ctx.foreign.get(club.league)
-  // alguno llega de fuera (de las nacionalidades que más abundan en su liga); en el Athletic, todos españoles
-  if (!NATIONAL_ONLY[club.id] && fl?.length && rand() < (ctx.abroad ? ctx.abroad(club.league) : 0.12)) nat = pick(fl)
+  // alguno llega de fuera (de las nacionalidades que más abundan en su liga); en el Athletic de la IA, todos españoles
+  // (si lo llevas tú, es un club como los demás: fichas a quien quieras y tu cantera es como la de cualquiera)
+  if (!(NATIONAL_ONLY[club.id] && club.id !== st.clubId) && fl?.length && rand() < (ctx.abroad ? ctx.abroad(club.league) : 0.12)) nat = pick(fl)
   const okPool = (x) => x && x.first.length >= 12 && x.last.length >= 12
   let pool = pools[nat]
   let flag = pool?.flag || COUNTRIES[club.country]?.flag
