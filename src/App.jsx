@@ -15,6 +15,7 @@ import Season from './pages/Season'
 import PlayerModal from './modals/PlayerModal'
 import PreMatchModal from './modals/PreMatchModal'
 import MatchReportModal from './modals/MatchReportModal'
+import TieModal from './modals/TieModal'
 import NegotiationModal from './modals/NegotiationModal'
 import { InboxModal, MessageModal, ConfirmResetModal, ClubModal } from './modals/Misc'
 import { PalmaresModal } from './modals/PalmaresModal'
@@ -33,6 +34,7 @@ function Modals() {
     case 'player': return <PlayerModal pid={modal.pid} onClose={close} />
     case 'prematch': return <PreMatchModal fixtureId={modal.fixtureId} onClose={close} />
     case 'report': return <MatchReportModal key={`${modal.fixtureId}-${modal.tab || ''}`} fixtureId={modal.fixtureId} fresh={modal.fresh} back={modal.back} tab={modal.tab} scroll={modal.scroll} onClose={close} />
+    case 'tie': return <TieModal key={modal.tieId} tieId={modal.tieId} back={modal.back} scroll={modal.scroll} onClose={close} />
     case 'negotiate': return <NegotiationModal {...modal} onClose={close} />
     case 'inbox': return <InboxModal onClose={close} />
     case 'message': return <MessageModal id={modal.id} onClose={close} />

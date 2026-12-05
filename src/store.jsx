@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   SAVE_KEY, refreshBaseNames, fixPlayerBirths, addFreeAgents, ensureAcademy, newCareer, standings, currentTable, nextUserFixture, advanceUntilEvent, fixLineup, simulateFixture, createLiveMatch,
   playUserDay, startNextSeason, sameDayFixtures, leaguePos, ensureSeasonPrizes, ensurePreseason, unstickUserFixture, repairSeasonEnd,
+  markExtraTimeGoals,
 } from './game/career'
 import { simulateToEnd, matchResult } from './game/engine'
 import { removeItem, setItem, getItem } from './lib/storage'
@@ -43,6 +44,7 @@ function prepareSave(raw) {
   try { repairSeasonEnd(s) } catch (e) { console.warn('Cierre de temporada', e) }
   try { ensureSeasonPrizes(s) } catch (e) { console.warn('Premios de la temporada', e) }
   try { ensurePreseason(s) } catch (e) { console.warn('Pretemporada', e) }
+  try { markExtraTimeGoals(s) } catch (e) { console.warn('Goles en la prórroga', e) }
   return s
 }
 async function loadSave() {

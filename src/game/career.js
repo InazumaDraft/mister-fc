@@ -120,6 +120,23 @@ export function roundLabel(st, f) {
   return `${ph && comp.phases.length > 1 ? ph.name + ' · ' : ''}Jornada ${f.md}${s.type === 'split' ? g : s.groups?.length > 1 ? g : ''}`
 }
 
+// Goles de la prórroga: llevan la marca 2 en g[5] para mostrarlos con su minuto (105') y no como descuento (90+15'). Los
+// resultados nuevos ya vienen marcados; en las partidas de antes se deducen del marcador a los 90' (los últimos goles de
+// cada equipo pasado el 90')
+export function markExtraTimeGoals(st) {
+  let n = 0
+  for (const f of st.fixtures || []) {
+    const r = f.r
+    if (!r || !r.et || r.hs90 == null || !Array.isArray(r.g) || r.g.some((g) => g[5] === 2)) continue
+    for (const side of [0, 1]) {
+      let k = side ? r.as - r.as90 : r.hs - r.hs90
+      const mine = r.g.filter((g) => g[0] === side)
+      for (let i = mine.length - 1; i >= 0 && k > 0; i--) if (mine[i][3] > 90) { mine[i][5] = 2; k--; n++ }
+    }
+  }
+  return n
+}
+
 // ───────────────────────── Inbox / noticias ─────────────────────────
 export function pushInbox(st, msg) {
   st.inbox.unshift({ id: nextId(st, 'm'), date: st.date, read: false, ...msg })

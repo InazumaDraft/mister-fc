@@ -6,10 +6,11 @@ import { PageTitle, Tabs, Crest, FormChips, cx, Card, ChevronLeft, ChevronRight,
 import { ZoneLegend, ResultScore, zoneForRow, ZONE_STYLE } from '../components/widgets'
 import { leaders, avgRating, compLeaders, compName, roundLabel, userLeague, COUNTRIES, LEAGUES, LEAGUE_BY_ID, LEAGUES_BY_COUNTRY, CONT, seasonLabel } from '../game/career'
 import { finalTable, leagueZones, coefRanking, groupRanked, poLosers } from '../game/world/season'
-import { groupTable, combinedTable, fixturesOfComp, fxById } from '../game/world/comps'
+import { groupTable, combinedTable, fixturesOfComp } from '../game/world/comps'
 import { fmtDateWeek, fmtDateShort, goalMinute } from '../game/utils'
 import { CONFEDERATIONS } from '../game/world/data'
 import { cupIdsOf } from '../game/world/cups'
+import { tieInfo } from '../modals/TieModal'
 
 const CONF_ORDER = ['UEFA', 'CONMEBOL', 'CONCACAF', 'AFC', 'CAF', 'OFC']
 const CONT_ORDER = ['UCL', 'UEL', 'UECL', 'LIB', 'SUD', 'CCC', 'AFC', 'CAF']
@@ -107,13 +108,15 @@ function TableView({ rows, zones, title, sub, compact }) {
 // ───────────── Cuadro de eliminatorias ─────────────
 function TieCard({ tie }) {
   const { state, setModal } = useGame()
-  const fs = tie.fx.map((id) => fxById(state, id)).filter(Boolean)
-  const agg = tie.agg || (() => {
-    let a = 0, b = 0, any = false
-    for (const f of fs) if (f.r) { any = true; if (f.h === tie.a) { a += f.r.hs; b += f.r.as } else { a += f.r.as; b += f.r.hs } }
-    return any ? [a, b] : null
-  })()
+  const { fs, agg } = tieInfo(state, tie)
   const last = fs[fs.length - 1]
+  // a ida y vuelta: la eliminatoria entera (los dos partidos con sus goleadores); a partido único, su informe
+  const open = () => {
+    if (tie.bye) return
+    if (fs.length > 1) { setModal({ type: 'tie', tieId: tie.id }); return }
+    const f = fs.find((x) => x.r)
+    if (f) setModal({ type: 'report', fixtureId: f.id })
+  }
   const Team = ({ id, score }) => {
     if (id == null) return <div className="flex items-center gap-2 h-7 text-xs text-text-faint">Por decidir</div>
     const won = tie.w === id
@@ -126,7 +129,7 @@ function TieCard({ tie }) {
     )
   }
   return (
-    <button type="button" onClick={() => { const f = fs.find((x) => x.r); if (f) setModal({ type: 'report', fixtureId: f.id }) }} className="w-full text-left rounded-2xl border border-border-default bg-surface-900/40 px-3 py-2 hover:border-border-strong">
+    <button type="button" onClick={open} data-tie={tie.id} className="w-full text-left rounded-2xl border border-border-default bg-surface-900/40 px-3 py-2 hover:border-border-strong">
       <Team id={tie.a} score={agg ? agg[0] : null} />
       <Team id={tie.b} score={agg ? agg[1] : null} />
       {tie.bye ? <div className="text-[10px] text-text-faint mt-0.5">Pase directo</div> : (

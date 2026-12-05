@@ -169,6 +169,7 @@ export function lastName(name) { const parts = name.split(' '); return parts.len
 // Minuto de un gol compacto [lado, pid, asistente, minuto, penalti, añadidoPrimeraParte]
 export function goalMinute(g) {
   const min = g[3]
+  if (g[5] === 2) return `${min}'` // prórroga (del 91' al 120')
   if (g[5] && min > 45) return `45+${min - 45}'`
   if (min > 90) return `90+${min - 90}'`
   return `${min}'`

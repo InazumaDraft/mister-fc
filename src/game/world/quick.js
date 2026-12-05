@@ -63,6 +63,7 @@ export function extraTime(st, f, r, agg, sides = null) {
   r.hs90 = r.hs; r.as90 = r.as
   const eh = poisson(lh * 0.3), ea = poisson(la * 0.3)
   const g = [...goalsFor(H, eh, 0, 91, 120), ...goalsFor(A, ea, 1, 91, 120)]
+  for (const x of g) x[5] = 2 // gol en la prórroga (se muestra «105'», no «90+15'»)
   r.g = [...(r.g || []), ...g].sort((x, y) => x[3] - y[3])
   r.hs += eh; r.as += ea; r.et = 1
   if (th + eh === ta + ea && f.ko === 'pens') r.pens = shootout(H, A)

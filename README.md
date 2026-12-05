@@ -443,6 +443,16 @@ también el grupo.
   puestos que sube o baja cada equipo y el resto de grupos si los hay; **debajo, el resto de categorías de tu país**
   (su jornada de esos días, con todos los grupos y los play-offs cuando se juegan). Pulsando un partido se abre su
   informe y «Volver» te deja **en el mismo punto de la lista** donde estabas.
+- **Eliminatorias a ida y vuelta** (5 dic; `src/modals/TieModal.jsx`): al tocar un cruce de ida y vuelta en el cuadro
+  (Champions, Europa League, Conference, copas, play-offs de ascenso, Liga MX…) se abre la **eliminatoria entera**: el
+  global, quién pasa (y si fue en la prórroga, en los penaltis o por ser el mejor clasificado) y **los dos partidos, cada
+  uno con su fecha, su estadio, su marcador y sus goleadores** (con todos los goles de cada jugador juntos: «61' (p),
+  84'»); «Ver el partido» abre el informe de cada uno y «Volver» deja otra vez en la eliminatoria. Los cruces a partido
+  único siguen abriendo su informe. En el **informe de un partido de ida o de vuelta** (desde el calendario, los
+  resultados o tu último partido) aparece debajo la eliminatoria: el otro partido con sus goleadores, el global y el
+  botón «Ver la eliminatoria». Los **goles de la prórroga** salen con su minuto (105', no 90+15'): los resultados
+  nuevos los marcan (`g[5] = 2`) y en las partidas de antes se deducen al cargar del marcador a los 90'
+  (`markExtraTimeGoals`).
 - **Resultados** (en «Más»): todos los partidos de un día en todas las competiciones del mundo,
   las tuyas primero y justo debajo **todas las demás categorías de tu país**; luego las continentales y el resto del
   mundo. Navegación por días y filtros (tus competiciones, tu país, confederación, país). Desde cada competición se va a

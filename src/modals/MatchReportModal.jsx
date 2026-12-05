@@ -4,6 +4,7 @@ import { Modal, ModalHeader, Button, Crest, cx, BallIcon, CardIcon, SubIcon, Cro
 import { CompBadge, scoreNote } from '../components/widgets'
 import { roundLabel } from '../game/career'
 import RoundResults, { CountryResults } from '../components/RoundResults'
+import { LegsSummary } from './TieModal'
 import { eventMinuteLabel } from '../game/engine'
 import { fmtDateWeek, fmtInt, matchRatingClass, goalMinute, spanText } from '../game/utils'
 
@@ -28,6 +29,10 @@ export default function MatchReportModal({ fixtureId, fresh, back, tab: tab0, sc
     if (fresh && state.seasonOver) navigate('temporada')
   }
   const openOther = (x) => setModal({ type: 'report', fixtureId: x.id, back: { type: 'report', fixtureId: f.id, fresh, tab: 'round', back, scroll: bodyRef.current?.scrollTop || 0 } })
+  // ida y vuelta: el otro partido y la eliminatoria entera (si venías de ella, se vuelve a ella)
+  const here = () => ({ type: 'report', fixtureId: f.id, fresh, tab, back, scroll: bodyRef.current?.scrollTop || 0 })
+  const openTie = () => (back?.type === 'tie' && back.tieId === f.tie ? setModal(back) : setModal({ type: 'tie', tieId: f.tie, back: here() }))
+  const openLeg = (x) => setModal({ type: 'report', fixtureId: x.id, back: here() })
   const user = f.h === state.clubId ? 'home' : f.a === state.clubId ? 'away' : null
   const name = (pid) => state.players[pid]?.name || '—'
   let result = null
@@ -54,6 +59,7 @@ export default function MatchReportModal({ fixtureId, fresh, back, tab: tab0, sc
           <div className="space-y-0.5">{goals(1).map((g, i) => <div key={i}><BallIcon className="w-3 h-3 inline text-text-muted" /> {name(g[1])} {goalMinute(g)}{g[4] ? ' (p)' : ''}</div>)}</div>
         </div>
         {r.mvp && <div className="text-center text-xs text-text-muted mt-3">MVP: <button type="button" onClick={() => openPlayer(r.mvp)} className="font-semibold text-text-primary hover:text-accent">{state.players[r.mvp]?.name}</button></div>}
+        {f.leg > 0 && <LegsSummary f={f} onOpenTie={openTie} onOpenLeg={openLeg} />}
       </div>
       {full ? (
         <>
