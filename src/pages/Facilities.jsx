@@ -27,6 +27,27 @@ const EFFECT = {
   youth: (n) => `${academyIntake(n)} canteranos nuevos cada temporada (la cantera se renueva entera cada año), con más calidad y potencial cuantas más estrellas.`,
 }
 
+// Lo que cuesta cada estrella, en columna (el mismo precio para todos los clubes)
+function PriceList() {
+  return (
+    <div data-testid="precios-estrellas" className="mt-4 rounded-3xl border border-border-default bg-surface-800 overflow-hidden">
+      <div className="px-4 pt-3.5 pb-2.5 border-b border-border-default">
+        <div className="font-heading text-base font-bold text-text-primary">Precio de cada estrella</div>
+        <div className="text-xs text-text-muted mt-0.5">El mismo para todos los clubes. Las tres últimas son para los grandes.</div>
+      </div>
+      <ul className="divide-y divide-border-default">
+        {FAC_COST.map((v, n) => (n < 2 ? null : (
+          <li key={n} data-testid={`precio-estrella-${n}`} className={cx('flex items-center gap-2.5 px-4 py-2', n >= 8 && 'bg-accent-gold/[0.07]')}>
+            <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 text-accent-gold" fill="currentColor" aria-hidden="true"><path d={STAR} /></svg>
+            <span className="text-sm text-text-primary"><b className="tabular-nums">{n}.ª</b> estrella</span>
+            <span className={cx('ml-auto font-heading font-bold tabular-nums', n >= 8 ? 'text-accent-gold' : 'text-text-primary')}>{money(v)}</span>
+          </li>
+        )))}
+      </ul>
+    </div>
+  )
+}
+
 function FacilityCard({ k, stars, budget, cost, onUpgrade }) {
   const maxed = stars >= FAC_MAX
   const afford = budget >= cost
@@ -91,7 +112,7 @@ export default function Facilities() {
         </div>
       )}
       <p className="mt-3 text-[11.5px] text-text-muted">Cada club empieza con las estrellas que le corresponden por su categoría y su nivel, y los rivales también invierten cuando les sobra dinero y no necesitan fichar. Si desciendes, cada instalación pierde {RELEGATION_LOSS} estrellas.</p>
-      <p className="mt-2 text-[11.5px] text-text-muted" data-testid="precios-estrellas">Cada estrella cuesta lo mismo a todos los clubes: {FAC_COST.slice(2).map((v, i) => `${i + 2}.ª\u00a0${money(v)}`).join(' · ')}. Las tres últimas son para los grandes.</p>
+      <PriceList />
 
       <Card className="mt-6" flush title={<span className="flex items-center gap-2">Cantera <span className="text-xs font-normal text-text-muted">· {list.length} canteranos</span></span>}
         action={<span className="text-[11px] text-text-muted">Plantilla: {squadN}/{ACADEMY_MAX_SQUAD}</span>}>

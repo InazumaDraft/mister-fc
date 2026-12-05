@@ -570,14 +570,16 @@ también el grupo.
   Asiática, la clasificación para la Eurocopa, la Copa Africana, la Copa Oro…). El resto llega con la temporada
   siguiente.
 - **Instalaciones** («Más» → Instalaciones; `src/game/facilities.js`): **Entrenamiento** y **Cantera**, de 1 a 10
-  estrellas cada una, que se mejoran por separado pagando del presupuesto de fichajes. **Precio** (4 dic, noche): **el
-  mismo para todos los clubes**, el tuyo y los de la IA, de cualquier categoría (`FAC_COST`): 2.ª estrella 50 K, 3.ª
-  100 K, 4.ª 200 K, 5.ª 400 K, 6.ª 800 K, 7.ª 1,5 M, **8.ª 4 M, 9.ª 7,5 M y 10.ª 12,5 M** (de 1 a 7 estrellas, 3,05 M;
-  27,05 M en total por instalación). Las primeras son baratas para que un club modesto pueda ir subiendo poco a poco;
-  las tres últimas son para los grandes. La pantalla muestra la tabla de precios. (Antes, el 4 dic por la tarde, el
-  usuario pagaba según su categoría —en LaLiga, 4 M la 10.ª— y era demasiado fácil.) En tres temporadas simuladas,
-  las instalaciones de 10 estrellas de todo el mundo pasan de 29 a 128 (con los precios anteriores de la IA, 136) y los
-  clubes modestos suben alguna estrella más que antes. Cada club empieza con las que le tocan por su categoría y su nivel (las grandes canteras, alguna
+  estrellas cada una, que se mejoran por separado pagando del presupuesto de fichajes. **Precio** (5 dic): **el mismo
+  para todos los clubes**, el tuyo y los de la IA, de cualquier categoría (`FAC_COST`), y se ve en columna en la
+  pantalla («Precio de cada estrella»): 2.ª estrella 15 K, 3.ª 30 K, 4.ª 60 K, 5.ª 125 K, 6.ª 250 K, 7.ª 500 K, **8.ª 2 M,
+  9.ª 4 M y 10.ª 7 M** (de 1 a 7 estrellas, 980 K; 13,98 M en total por instalación). Las primeras son baratas para que
+  un club modesto pueda ir subiendo; las tres últimas son para los grandes. (El 4 dic por la tarde el usuario pagaba
+  según su categoría —en LaLiga, 4 M la 10.ª— y era demasiado fácil; esa noche, con una tabla igual para todos de 27 M
+  en total, demasiado caro.) Como referencia, en Hypermotion el 6.º cobra 1,8 M de premio y la directiva da cada verano
+  unos 2 M. La IA paga lo mismo, pero decide si invierte con la misma prudencia que antes (`AI_COMFORT`: quiere tener el
+  triple de los precios de antes): así el mundo evoluciona igual (en tres temporadas simuladas, 137 instalaciones de 10
+  estrellas; con los precios baratos y sin esa prudencia, 185 y muchos más clubes modestos con 7 u 8). Cada club empieza con las que le tocan por su categoría y su nivel (las grandes canteras, alguna
   más); los rivales invierten cuando les sobra dinero y no necesitan fichar; al **descender, cada instalación pierde 3
   estrellas**. El entrenamiento acelera la progresión de los jugadores (del 76 % al 130 %) y frena a los veteranos con
   8 estrellas o más; la cantera da más canteranos cada temporada (de 4 a 8) y con más calidad y potencial. En la ficha
