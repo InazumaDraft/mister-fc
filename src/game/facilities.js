@@ -2,10 +2,9 @@
 //  · Cada club empieza con las estrellas que le tocan por su categoría y su nivel (y las grandes canteras, alguna más).
 //  · Se mejoran pagando (del presupuesto de fichajes): el usuario cuando quiere y la IA cuando le sobra dinero y no
 //    necesita fichar.
-//  · Precio para el usuario (4 dic, más barato a petición): según el dinero que se mueve en su categoría
-//    (leagueScale, la mediana de presupuestos): de 1 a 10 estrellas, más o menos el presupuesto de una temporada, y
-//    nunca más de un tercio de lo que costaba antes (LaLiga: la 10.ª estrella 4 M; Segunda ≈ 0,8 M). La IA sigue con
-//    los precios de antes (así invierte al mismo ritmo y el mundo no se llena de clubes de 10 estrellas).
+//  · Precio (4 dic, noche): EL MISMO PARA TODOS LOS CLUBES, el tuyo y los de la IA, sea cual sea su categoría. Las
+//    primeras estrellas son baratas (un club modesto puede ir subiendo poco a poco), las del medio cuestan ya dinero de
+//    verdad y las tres últimas (8.ª, 9.ª y 10.ª) son muy caras: solo los grandes pueden aspirar a ellas.
 //  · Al descender, cada instalación pierde 3 estrellas (mínimo 1).
 //  · Entrenamiento: más estrellas, los jugadores progresan más rápido (y los veteranos caen algo más despacio).
 //  · Cantera: más estrellas, más canteranos cada temporada y con más calidad y potencial.
@@ -13,16 +12,13 @@ import { LEAGUE_BY_ID } from './world/data'
 import { ratingValue, squadSize } from './world/squads'
 import { rand } from './utils'
 import { ATHLETIC } from './policy'
-import { leagueScale, prizeRound } from './prizes'
 
 export const FAC_MAX = 10
 export const FAC_KEYS = ['train', 'youth']
 export const FAC_LABEL = { train: 'Entrenamiento', youth: 'Cantera' }
-// Coste de subir A n estrellas (desde n − 1) para los clubes de la IA (los precios de siempre)
-export const FAC_COST = [0, 0, 300_000, 500_000, 800_000, 1_300_000, 2_000_000, 3_200_000, 5_000_000, 8_000_000, 12_500_000]
-// Para el usuario: una parte del nivel económico de su categoría, con un tope (un tercio del precio de la IA)
-const USER_SHARE = [0, 0, 0.01, 0.015, 0.025, 0.04, 0.065, 0.1, 0.16, 0.25, 0.4]
-const USER_CAP = [0, 0, 100_000, 150_000, 250_000, 400_000, 650_000, 1_000_000, 1_600_000, 2_500_000, 4_000_000]
+// Coste de subir A n estrellas (desde n − 1), el mismo para todos los clubes. De 1 a 7 estrellas: 3,05 M€; la 8.ª, la
+// 9.ª y la 10.ª: 24 M€ más (27,05 M€ en total por instalación)
+export const FAC_COST = [0, 0, 50_000, 100_000, 200_000, 400_000, 800_000, 1_500_000, 4_000_000, 7_500_000, 12_500_000]
 export const RELEGATION_LOSS = 3
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -75,13 +71,9 @@ export function ensureFacilities(st) {
 
 export const facOf = (st, clubId) => st.clubs[clubId]?.fac || { train: 3, youth: 3 }
 const aiCost = (cur) => (cur >= FAC_MAX ? 0 : FAC_COST[cur + 1])
-// Precio de la siguiente estrella: el del usuario si es su club; si no, el de la IA
-export function upgradeCost(cur, st, clubId) {
-  if (cur >= FAC_MAX) return 0
-  const c = st && clubId != null && clubId === st.clubId ? st.clubs[clubId] : null
-  if (!c) return aiCost(cur)
-  const n = cur + 1
-  return prizeRound(Math.max(2000, Math.min(USER_CAP[n], leagueScale(c.league) * USER_SHARE[n])))
+// Precio de la siguiente estrella (el mismo para todos los clubes: los otros parámetros ya no cambian nada)
+export function upgradeCost(cur) {
+  return aiCost(cur)
 }
 
 // Mejora de una instalación (devuelve el coste o un error)

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGame } from '../store'
 import { PageTitle, Card, Button, PosBadge, Flag, RatingBadge, Empty, cx } from '../components/ui'
-import { FAC_MAX, FAC_LABEL, RELEGATION_LOSS, upgradeCost, academyIntake } from '../game/facilities'
+import { FAC_MAX, FAC_LABEL, FAC_COST, RELEGATION_LOSS, upgradeCost, academyIntake } from '../game/facilities'
 import { upgradeUserFacility, promoteProspect, ensureAcademy, squadOf, ACADEMY_MAX_SQUAD, academyFee, COUNTRIES } from '../game/career'
 import { money } from '../game/utils'
 
@@ -90,7 +90,8 @@ export default function Facilities() {
           <Button size="sm" onClick={() => upgrade(confirm)} data-testid="confirmar-mejora-si">Mejorar</Button>
         </div>
       )}
-      <p className="mt-3 text-[11.5px] text-text-muted">Cada club empieza con las estrellas que le corresponden por su categoría y su nivel, y los rivales también invierten cuando les sobra dinero y no necesitan fichar. El precio de cada mejora va según el dinero que se mueve en tu categoría. Si desciendes, cada instalación pierde {RELEGATION_LOSS} estrellas.</p>
+      <p className="mt-3 text-[11.5px] text-text-muted">Cada club empieza con las estrellas que le corresponden por su categoría y su nivel, y los rivales también invierten cuando les sobra dinero y no necesitan fichar. Si desciendes, cada instalación pierde {RELEGATION_LOSS} estrellas.</p>
+      <p className="mt-2 text-[11.5px] text-text-muted" data-testid="precios-estrellas">Cada estrella cuesta lo mismo a todos los clubes: {FAC_COST.slice(2).map((v, i) => `${i + 2}.ª\u00a0${money(v)}`).join(' · ')}. Las tres últimas son para los grandes.</p>
 
       <Card className="mt-6" flush title={<span className="flex items-center gap-2">Cantera <span className="text-xs font-normal text-text-muted">· {list.length} canteranos</span></span>}
         action={<span className="text-[11px] text-text-muted">Plantilla: {squadN}/{ACADEMY_MAX_SQUAD}</span>}>
